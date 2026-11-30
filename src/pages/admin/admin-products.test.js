@@ -295,6 +295,24 @@ describe("admin products page", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
+  it("opens the product editor when the row is clicked and does not navigate from Sil", async () => {
+    mockCatalog(createSampleCatalog());
+    renderPage(<AdminProductsPage />);
+    const row = await screen.findByTestId(
+      "admin-product-row-klasik-tasarim-urun-01"
+    );
+    expect(row).toHaveClass("cursor-pointer", "hover:bg-stone-100");
+    fireEvent.click(within(row).getByRole("button", { name: "Sil" }));
+    expect(await screen.findByRole("alertdialog")).toHaveClass("admin-pointer");
+    expect(screen.getByTestId("location-path")).toHaveTextContent(
+      "/admin/urunler"
+    );
+    fireEvent.click(within(row).getByText("Klasik Tasarım Ürün 01"));
+    expect(screen.getByTestId("location-path")).toHaveTextContent(
+      "/admin/urunler/101"
+    );
+  });
+
   it("shows loading, error, and empty-product states", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(
       () => new Promise(() => {})

@@ -82,7 +82,7 @@ export default function AdminLayout() {
 
   return (
     <div
-      className="min-h-screen bg-stone-100 text-stone-900"
+      className="admin-pointer min-h-screen bg-stone-100 text-stone-900"
       data-testid="admin-shell"
     >
       <div className="mx-auto flex min-h-screen max-w-7xl flex-col sm:flex-row">

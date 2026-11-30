@@ -81,6 +81,16 @@ describe("site settings page", () => {
       await screen.findByRole("heading", { level: 1, name: "Site Ayarları" })
     ).toBeInTheDocument();
     expect(screen.getByTestId("admin-site-settings")).toBeInTheDocument();
+    expect(screen.getByTestId("admin-setting-siteName")).toHaveClass(
+      "bg-white"
+    );
+    expect(screen.getByTestId("admin-setting-currency")).toHaveClass(
+      "bg-white"
+    );
+    expect(screen.getByLabelText("Adres")).toHaveClass("bg-white");
+    for (const field of screen.getAllByLabelText(/Telefon/)) {
+      expect(field).toHaveClass("bg-white");
+    }
     expect(
       screen.queryByText("Menüde gösterilecek kategoriler")
     ).not.toBeInTheDocument();
@@ -137,6 +147,12 @@ describe("menu categories page", () => {
     expect(
       screen.queryByTestId("admin-setting-siteName")
     ).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Kategori ara" })).toHaveClass(
+      "bg-white"
+    );
+    expect(screen.getByTestId("admin-menu-category-list")).toHaveClass(
+      "bg-white"
+    );
     expect(
       screen.queryByRole("button", { name: "Vitrin ekle" })
     ).not.toBeInTheDocument();

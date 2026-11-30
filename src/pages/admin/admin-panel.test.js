@@ -74,6 +74,18 @@ afterEach(() => {
 });
 
 describe("admin login", () => {
+  it("uses a pointer cursor for the login controls", () => {
+    renderPage(<AdminLoginPage />);
+    expect(screen.getByTestId("admin-login-form").parentElement).toHaveClass(
+      "admin-pointer"
+    );
+  });
+
+  it("focuses the password field when the login view loads", () => {
+    renderPage(<AdminLoginPage />);
+    expect(screen.getByTestId("admin-password")).toHaveFocus();
+  });
+
   it("shows a Turkish login error when the password is rejected", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: false,
@@ -129,6 +141,7 @@ describe("admin dashboard", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Dashboard" })
     ).toBeInTheDocument();
+    expect(screen.getByTestId("admin-shell")).toHaveClass("admin-pointer");
     const dashboardLink = container.querySelector('a[href="/admin"]');
     expect(dashboardLink).not.toBeNull();
     expect(dashboardLink).toHaveTextContent("Dashboard");

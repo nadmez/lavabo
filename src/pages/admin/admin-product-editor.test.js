@@ -110,7 +110,7 @@ describe("admin product editor page", () => {
     expect(save).toHaveTextContent("Ürünü kaydet");
     expect(hasIcon(save)).toBe(true);
     const addTerm = within(form).getByRole("button", { name: "Terim ekle" });
-    expect(hasIcon(addTerm)).toBe(true);
+    expect(addTerm.querySelector("svg")).toHaveClass("lucide-tag-plus");
     const silButtons = within(form).getAllByRole("button", { name: "Sil" });
     expect(silButtons.length).toBeGreaterThan(0);
     for (const button of silButtons) expect(hasIcon(button)).toBe(true);
@@ -119,6 +119,93 @@ describe("admin product editor page", () => {
     expect(screen.getByTestId("location-path")).toHaveTextContent(
       "/admin/urunler/yeni"
     );
+  });
+
+  it("shows Açıklama as its own title, a regular Toplu uygula button, and icons on add actions", async () => {
+    mockCatalog(createSampleCatalog());
+    renderEditor("/admin/urunler/yeni");
+    const form = await screen.findByTestId("admin-product-form");
+
+    const description = within(form).getByRole("heading", { name: "Açıklama" });
+    const format = within(form).getByRole("button", { name: "Başlık" });
+    expect(description).toHaveClass("text-sm", "font-medium");
+    expect(description.parentElement).not.toBe(format.parentElement);
+
+    expect(format.querySelector("svg")).toHaveClass("lucide-heading-2");
+    for (const name of ["Başlık", "Kalın", "Liste", "Paragraf"]) {
+      expect(within(form).getByRole("button", { name })).toHaveClass(
+        "cursor-pointer",
+        "hover:bg-stone-200"
+      );
+    }
+    expect(
+      within(form).getByRole("button", { name: "Kalın" }).querySelector("svg")
+    ).toHaveClass("lucide-bold");
+    expect(
+      within(form).getByRole("button", { name: "Liste" }).querySelector("svg")
+    ).toHaveClass("lucide-list");
+    expect(
+      within(form)
+        .getByRole("button", { name: "Paragraf" })
+        .querySelector("svg")
+    ).toHaveClass("lucide-pilcrow");
+    const preview = within(form).getByTestId("admin-description-preview");
+    expect(preview.querySelector("svg")).toHaveClass("lucide-eye");
+    expect(preview).toHaveClass(
+      "ml-auto",
+      "cursor-pointer",
+      "hover:bg-stone-100"
+    );
+    expect(preview.parentElement).not.toBe(format.parentElement);
+    expect(preview.parentElement).toHaveClass("w-full");
+    fireEvent.click(preview);
+    expect(preview).toHaveTextContent("Düzenle");
+    expect(preview.querySelector("svg")).toHaveClass("lucide-pencil");
+
+    const madde = within(form).getByRole("button", { name: "Madde ekle" });
+    const satir = within(form).getByRole("button", { name: "Satır ekle" });
+    expect(madde.querySelector("svg")).toHaveClass("lucide-list-plus");
+    expect(satir.querySelector("svg")).toHaveClass(
+      "lucide-between-horizontal-start"
+    );
+    expect(madde.querySelector("svg").getAttribute("class")).not.toBe(
+      satir.querySelector("svg").getAttribute("class")
+    );
+
+    fireEvent.click(within(form).getByTestId("admin-product-variable"));
+    const apply = within(form).getByRole("button", { name: "Toplu uygula" });
+    expect(apply).toHaveClass(
+      "inline-flex",
+      "rounded-md",
+      "border",
+      "bg-white",
+      "px-3",
+      "py-2",
+      "text-sm"
+    );
+  });
+
+  it("uses one title style for Ad, Kısa ad, Stok kodu, Ürün tipi, Kategoriler, Açıklama, Teknik bilgiler, Nitelikler and Terimler", async () => {
+    mockCatalog(createSampleCatalog());
+    renderEditor("/admin/urunler/yeni");
+    const form = await screen.findByTestId("admin-product-form");
+    const titleClass = ["text-sm", "font-medium"];
+    for (const name of [
+      "Ad",
+      "Kısa ad",
+      "Stok kodu",
+      "Ürün tipi",
+      "Kategoriler",
+      "Açıklama",
+      "Teknik bilgiler",
+      "Nitelikler",
+    ]) {
+      expect(within(form).getByText(name)).toHaveClass(...titleClass);
+    }
+    fireEvent.click(within(form).getByTestId("admin-product-variable"));
+    expect(
+      within(form).getByRole("columnheader", { name: "Terimler" })
+    ).toHaveClass(...titleClass, "normal-case", "text-stone-900");
   });
 
   it("prefills Minimalist Seri Ürün 02 on its dedicated page and PUTs to 102", async () => {

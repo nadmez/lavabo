@@ -23,6 +23,7 @@ export default function AdminMenuCategoriesPage() {
         }
         legend="Menüde gösterilecek kategoriler"
         hint="Hiçbiri seçilmezse kök kategoriler menüde görünür."
+        framed
       />
       <button
         type="submit"

@@ -12,7 +12,7 @@ export default function AdminConfirmDialog({
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 bg-stone-950/60" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 w-[min(100%-2rem,28rem)] -translate-x-1/2 -translate-y-1/2 rounded bg-white p-6 shadow-lg">
+        <AlertDialog.Content className="admin-pointer fixed left-1/2 top-1/2 w-[min(100%-2rem,28rem)] -translate-x-1/2 -translate-y-1/2 rounded bg-white p-6 shadow-lg">
           <AlertDialog.Title className="text-lg font-semibold">
             {title}
           </AlertDialog.Title>

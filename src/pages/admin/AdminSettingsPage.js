@@ -3,7 +3,8 @@ import {
   useAdminSettingsForm,
 } from "@/pages/admin/use-admin-settings-form";
 
-const fieldClass = "mt-1 w-full rounded-md border border-stone-300 px-3 py-2";
+const fieldClass =
+  "mt-1 w-full rounded-md border border-stone-300 bg-white px-3 py-2";
 
 export default function AdminSettingsPage() {
   const {
@@ -87,7 +88,7 @@ export default function AdminSettingsPage() {
                 );
                 updateContact({ phones });
               }}
-              className="rounded-md border border-stone-300 px-3 py-2 text-sm"
+              className="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm"
             />
             <input
               aria-label="Telefon bağlantısı"
@@ -100,7 +101,7 @@ export default function AdminSettingsPage() {
                 );
                 updateContact({ phones });
               }}
-              className="rounded-md border border-stone-300 px-3 py-2 text-sm"
+              className="rounded-md border border-stone-300 bg-white px-3 py-2 text-sm"
             />
           </div>
         ))}

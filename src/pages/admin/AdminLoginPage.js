@@ -24,7 +24,7 @@ export default function AdminLoginPage({ onSuccess }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-stone-100 px-4">
+    <div className="admin-pointer flex min-h-screen items-center justify-center bg-stone-100 px-4">
       <form
         data-testid="admin-login-form"
         onSubmit={handleSubmit}
@@ -43,6 +43,7 @@ export default function AdminLoginPage({ onSuccess }) {
             onChange={(event) => setPassword(event.target.value)}
             className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
             autoComplete="current-password"
+            autoFocus
           />
         </label>
         {error ? (

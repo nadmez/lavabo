@@ -389,6 +389,23 @@ describe("admin categories modal", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens the edit dialog when the category row is clicked and not when Sil is clicked", async () => {
+    mockCatalog(createSampleCatalog());
+    renderPage(<AdminCategoriesPage />);
+    await screen.findByText("Klasik Seri");
+    const row = categoryRow("Klasik Seri");
+    expect(row).toHaveClass("cursor-pointer", "hover:bg-stone-100");
+    fireEvent.click(within(row).getByRole("button", { name: "Sil" }));
+    expect(await screen.findByRole("alertdialog")).toHaveClass("admin-pointer");
+    expect(screen.queryByTestId("admin-category-form")).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByText("Klasik Seri"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveClass("admin-pointer");
+    expect(within(dialog).getByTestId("admin-category-name")).toHaveValue(
+      "Klasik Seri"
+    );
+  });
+
   it("shows loading and error states", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(
       () => new Promise(() => {})

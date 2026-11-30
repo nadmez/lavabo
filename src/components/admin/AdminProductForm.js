@@ -1,10 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { Link2, ListPlus, Save, Trash2 } from "lucide-react";
+import {
+  BetweenHorizontalStart,
+  Bold,
+  Eye,
+  Heading2,
+  Link2,
+  List,
+  ListPlus,
+  Pencil,
+  Pilcrow,
+  Save,
+  TagPlus,
+  Trash2,
+} from "lucide-react";
 import { adminFetch } from "@/admin/api";
 import CategoryCheckboxList from "@/components/admin/CategoryCheckboxList";
 import { generateVariantRows } from "@/admin/variants";
 import { toKebabSlug } from "@/utils/slugify";
 import { resolveAssetUrl } from "@/utils/image-url";
+
+const descriptionFormatClass =
+  "inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-stone-200";
 
 function emptyState() {
   return {
@@ -290,7 +306,7 @@ export default function AdminProductForm({
       className="max-w-5xl space-y-6"
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm">
+        <label className="block text-sm font-medium">
           Ad
           <input
             data-testid="admin-product-name"
@@ -302,10 +318,10 @@ export default function AdminProductForm({
                 slug: slugTouched ? form.slug : toKebabSlug(name),
               });
             }}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
           />
         </label>
-        <label className="block text-sm">
+        <label className="block text-sm font-medium">
           Kısa ad
           <input
             data-testid="admin-product-slug"
@@ -314,19 +330,19 @@ export default function AdminProductForm({
               setSlugTouched(true);
               patch({ slug: event.target.value });
             }}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
           />
         </label>
-        <label className="block text-sm">
+        <label className="block text-sm font-medium">
           Stok kodu
           <input
             value={form.sku}
             onChange={(event) => patch({ sku: event.target.value })}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2"
+            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
           />
         </label>
         <fieldset className="text-sm">
-          <legend>Ürün tipi</legend>
+          <legend className="text-sm font-medium">Ürün tipi</legend>
           <label className="mr-4">
             <input
               type="radio"
@@ -497,40 +513,60 @@ export default function AdminProductForm({
         <button
           type="button"
           onClick={() => patch({ highlights: [...form.highlights, ""] })}
-          className="text-sm underline"
+          className="inline-flex items-center gap-1 text-sm"
         >
+          <ListPlus className="h-4 w-4" />
           Madde ekle
         </button>
       </section>
       <section className="space-y-2">
-        <div className="flex flex-wrap gap-2 text-sm">
-          <h2 className="mr-2 font-medium">Açıklama</h2>
-          <button
-            type="button"
-            onClick={() => wrapDescription("<h2>", "</h2>")}
-          >
-            Başlık
-          </button>
-          <button
-            type="button"
-            onClick={() => wrapDescription("<strong>", "</strong>")}
-          >
-            Kalın
-          </button>
-          <button
-            type="button"
-            onClick={() => wrapDescription("<ul><li>", "</li></ul>")}
-          >
-            Liste
-          </button>
-          <button type="button" onClick={() => wrapDescription("<p>", "</p>")}>
-            Paragraf
-          </button>
+        <h2 className="text-sm font-medium">Açıklama</h2>
+        <div className="flex w-full items-center gap-2 text-sm">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => wrapDescription("<h2>", "</h2>")}
+              className={descriptionFormatClass}
+            >
+              <Heading2 className="h-4 w-4" />
+              Başlık
+            </button>
+            <button
+              type="button"
+              onClick={() => wrapDescription("<strong>", "</strong>")}
+              className={descriptionFormatClass}
+            >
+              <Bold className="h-4 w-4" />
+              Kalın
+            </button>
+            <button
+              type="button"
+              onClick={() => wrapDescription("<ul><li>", "</li></ul>")}
+              className={descriptionFormatClass}
+            >
+              <List className="h-4 w-4" />
+              Liste
+            </button>
+            <button
+              type="button"
+              onClick={() => wrapDescription("<p>", "</p>")}
+              className={descriptionFormatClass}
+            >
+              <Pilcrow className="h-4 w-4" />
+              Paragraf
+            </button>
+          </div>
           <button
             type="button"
             data-testid="admin-description-preview"
             onClick={() => patch({ showPreview: !form.showPreview })}
+            className="ml-auto inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-stone-300 bg-white px-3 py-1.5 transition-colors hover:bg-stone-100"
           >
+            {form.showPreview ? (
+              <Pencil className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
             {form.showPreview ? "Düzenle" : "Önizleme"}
           </button>
         </div>
@@ -602,8 +638,9 @@ export default function AdminProductForm({
           onClick={() =>
             patch({ specs: [...form.specs, { key: "", value: "" }] })
           }
-          className="text-sm underline"
+          className="inline-flex items-center gap-1 text-sm"
         >
+          <BetweenHorizontalStart className="h-4 w-4" />
           Satır ekle
         </button>
       </section>
@@ -679,7 +716,7 @@ export default function AdminProductForm({
             onClick={createTerm}
             className="inline-flex items-center gap-2 rounded-md border border-stone-300 px-3 py-1.5 text-sm"
           >
-            <ListPlus className="h-4 w-4" />
+            <TagPlus className="h-4 w-4" />
             Terim ekle
           </button>
         </div>
@@ -726,7 +763,7 @@ export default function AdminProductForm({
                   })),
                 })
               }
-              className="rounded-md border border-stone-300 px-3 py-2 text-sm"
+              className="inline-flex items-center rounded-md border border-stone-300 bg-white px-3 py-2 text-sm"
             >
               Toplu uygula
             </button>
@@ -735,7 +772,9 @@ export default function AdminProductForm({
             <table className="min-w-full text-left text-sm">
               <thead>
                 <tr className="text-xs uppercase text-stone-500">
-                  <th className="px-2 py-1">Terimler</th>
+                  <th className="px-2 py-1 text-sm font-medium text-stone-900 normal-case">
+                    Terimler
+                  </th>
                   <th className="px-2 py-1">SKU</th>
                   <th className="px-2 py-1">Fiyat</th>
                   <th className="px-2 py-1">Liste fiyatı</th>

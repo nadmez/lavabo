@@ -182,7 +182,8 @@ export default function AdminCategoriesPage() {
         {visibleRows.map(({ category, depth }) => (
           <li
             key={category.id}
-            className="flex items-center justify-between gap-3 px-4 py-3"
+            onClick={() => editCategory(category)}
+            className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-stone-100"
             style={{ paddingLeft: `${16 + depth * 20}px` }}
           >
             <div>
@@ -191,19 +192,24 @@ export default function AdminCategoriesPage() {
             </div>
             <div className="flex items-center gap-2">
               <AdminChip>{`${category.count} ürün`}</AdminChip>
-              <IconButton
-                label="Düzenle"
-                onClick={() => editCategory(category)}
+              <div
+                className="flex items-center gap-2"
+                onClick={(event) => event.stopPropagation()}
               >
-                <Pencil className="h-4 w-4" />
-              </IconButton>
-              <IconButton
-                label="Sil"
-                danger
-                onClick={() => setPendingDelete(category)}
-              >
-                <Trash2 className="h-4 w-4" />
-              </IconButton>
+                <IconButton
+                  label="Düzenle"
+                  onClick={() => editCategory(category)}
+                >
+                  <Pencil className="h-4 w-4" />
+                </IconButton>
+                <IconButton
+                  label="Sil"
+                  danger
+                  onClick={() => setPendingDelete(category)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </IconButton>
+              </div>
             </div>
           </li>
         ))}

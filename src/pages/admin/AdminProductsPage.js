@@ -159,7 +159,8 @@ export default function AdminProductsPage() {
               <tr
                 key={product.id}
                 data-testid={`admin-product-row-${product.slug}`}
-                className="border-t border-stone-100"
+                onClick={() => navigate(`/admin/urunler/${product.id}`)}
+                className="cursor-pointer border-t border-stone-100 hover:bg-stone-100"
               >
                 <td className="px-3 py-2 align-top font-medium break-words whitespace-normal">
                   {product.name}
@@ -185,7 +186,10 @@ export default function AdminProductsPage() {
                     </span>
                   ) : null}
                 </td>
-                <td className="px-3 py-2 text-right align-top">
+                <td
+                  className="px-3 py-2 text-right align-top"
+                  onClick={(event) => event.stopPropagation()}
+                >
                   <div className="flex justify-end gap-1">
                     <Link
                       to={`/admin/urunler/${product.id}`}
