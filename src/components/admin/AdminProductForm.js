@@ -398,11 +398,32 @@ export default function AdminProductForm({
         <div className="flex flex-wrap gap-3">
           {form.images.map((image, index) => (
             <div key={`${image}-${index}`} className="w-28">
-              <img
-                src={resolveAssetUrl(image)}
-                alt=""
-                className="h-28 w-28 rounded-md border border-stone-200 object-cover"
-              />
+              <div
+                data-testid="admin-product-image"
+                className="group relative h-28 w-28"
+              >
+                <img
+                  src={resolveAssetUrl(image)}
+                  alt=""
+                  className="h-28 w-28 rounded-md border border-stone-200 object-cover"
+                />
+                <div className="absolute inset-0 flex items-center justify-center rounded-md bg-stone-950/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  <button
+                    type="button"
+                    aria-label="Sil"
+                    onClick={() =>
+                      patch({
+                        images: form.images.filter(
+                          (_, imageIndex) => imageIndex !== index
+                        ),
+                      })
+                    }
+                    className="text-white"
+                  >
+                    <Trash2 className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
               <div className="mt-1 flex flex-col text-xs">
                 <button
                   type="button"
@@ -429,21 +450,7 @@ export default function AdminProductForm({
                     patch({ images });
                   }}
                 >
-                  Yukarı
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    patch({
-                      images: form.images.filter(
-                        (_, imageIndex) => imageIndex !== index
-                      ),
-                    })
-                  }
-                  className="inline-flex items-center gap-1 text-red-700"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Sil
+                  Yukarı Taşı
                 </button>
               </div>
             </div>

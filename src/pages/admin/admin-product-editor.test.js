@@ -121,6 +121,30 @@ describe("admin product editor page", () => {
     );
   });
 
+  it("shows a centered delete icon on a product image only while that image is hovered", async () => {
+    mockCatalog(createSampleCatalog());
+    renderEditor("/admin/urunler/101");
+    const form = await screen.findByTestId("admin-product-form");
+    const tiles = within(form).getAllByTestId("admin-product-image");
+    expect(tiles.length).toBeGreaterThan(0);
+
+    const tile = tiles[0];
+    const remove = within(tile).getByRole("button", { name: "Sil" });
+    expect(remove).not.toHaveTextContent(/\S/);
+    expect(remove.querySelector("svg")).toHaveClass("lucide-trash-2");
+    expect(remove.parentElement).toHaveClass(
+      "absolute",
+      "inset-0",
+      "flex",
+      "items-center",
+      "justify-center",
+      "opacity-0",
+      "group-hover:opacity-100"
+    );
+    expect(tile).toHaveClass("group", "relative");
+    expect(tile.querySelector("img")).toBeInTheDocument();
+  });
+
   it("shows Açıklama as its own title, a regular Toplu uygula button, and icons on add actions", async () => {
     mockCatalog(createSampleCatalog());
     renderEditor("/admin/urunler/yeni");
