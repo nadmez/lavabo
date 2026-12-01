@@ -112,6 +112,15 @@ function mockAdminFetch(catalog, handler) {
     });
 }
 
+async function productForm() {
+  const form = await screen.findByTestId("admin-product-form");
+  const images = within(form).getByRole("button", { name: "Görseller" });
+  if (images.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(images);
+  }
+  return form;
+}
+
 function renderEditor(route) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -395,9 +404,9 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     mockAdminFetch(createSampleCatalog());
     renderEditor("/admin/urunler/yeni");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     const imagesSection = within(form)
-      .getByRole("heading", { name: "Görseller" })
+      .getByRole("button", { name: "Görseller" })
       .closest("section");
 
     expect(
@@ -457,9 +466,9 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     mockAdminFetch(createSampleCatalog());
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     const imagesSection = within(form)
-      .getByRole("heading", { name: "Görseller" })
+      .getByRole("button", { name: "Görseller" })
       .closest("section");
 
     expect(
@@ -533,7 +542,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     const fetchMock = mockAdminFetch(createSampleCatalog());
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
 
     const modal = await screen.findByTestId("admin-image-modal");
@@ -622,7 +631,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     const fetchMock = mockAdminFetch(createSampleCatalog());
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
 
     const modal = await screen.findByTestId("admin-image-modal");
@@ -671,7 +680,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     );
     renderEditor("/admin/urunler/yeni");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     fireEvent.change(within(form).getByTestId("admin-product-name"), {
       target: { value: "Yeni Tezgah Lavabo" },
     });
@@ -740,7 +749,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     );
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     expect(within(form).getAllByTestId("admin-product-image")).toHaveLength(2);
 
     // 1. At zoom = 1 on 1200x1800 (stage 240x360), crop box starts centered (left 0%, top ~16.67%, width 100%, height ~66.67%)
@@ -880,7 +889,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     );
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
 
     const modal = await screen.findByTestId("admin-image-modal");
@@ -963,7 +972,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     mockAdminFetch(createSampleCatalog());
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
 
     const modal = await screen.findByTestId("admin-image-modal");
@@ -1060,7 +1069,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     const fetchMock = mockAdminFetch(createSampleCatalog());
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
 
     const modal = await screen.findByTestId("admin-image-modal");
@@ -1155,7 +1164,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     });
 
     renderEditor("/admin/urunler/102");
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     const initialTiles = within(form).getAllByTestId("admin-product-image");
     expect(initialTiles).toHaveLength(2);
 
@@ -1280,7 +1289,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     const fetchMock = mockAdminFetch(createSampleCatalog());
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
 
     const modal = await screen.findByTestId("admin-image-modal");
@@ -1360,7 +1369,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     });
 
     renderEditor("/admin/urunler/101");
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     expect(within(form).getAllByTestId("admin-product-image")).toHaveLength(2);
 
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
@@ -1403,7 +1412,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     const fetchMock = mockAdminFetch(createSampleCatalog());
     renderEditor("/admin/urunler/101");
 
-    const form = await screen.findByTestId("admin-product-form");
+    const form = await productForm();
     const addButton = within(form).getByTestId("admin-product-add-image");
 
     // 1. Vazgeç button

@@ -74,6 +74,13 @@ function parsedCalls(fetchMock, method, urlPart) {
 function hasIcon(button) {
   return button.querySelector("svg") !== null;
 }
+function openFormSection(scope, name) {
+  const trigger = within(scope).getByRole("button", { name });
+  if (trigger.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(trigger);
+  }
+  return trigger.closest("section");
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -90,7 +97,14 @@ describe("admin product editor page", () => {
       "href",
       "/admin/urunler"
     );
+    expect(
+      screen.queryByRole("link", { name: "Ürüne Git" })
+    ).not.toBeInTheDocument();
     const form = screen.getByTestId("admin-product-form");
+    openFormSection(form, "Görseller");
+    openFormSection(form, "Öne çıkanlar");
+    openFormSection(form, "Teknik bilgiler");
+    openFormSection(form, "Nitelikler");
     expect(within(form).getByTestId("admin-product-name")).toHaveValue("");
     expect(within(form).getByTestId("admin-product-slug")).toBeInTheDocument();
     expect(
@@ -131,10 +145,82 @@ describe("admin product editor page", () => {
     );
   });
 
+  it("collapses every form section except Temel Bilgiler and links Ürüne Git to the shop product", async () => {
+    mockCatalog(createSampleCatalog());
+    const created = renderEditor("/admin/urunler/yeni");
+    const newForm = await screen.findByTestId("admin-product-form");
+    const sectionNames = [
+      "Temel Bilgiler",
+      "Kategoriler",
+      "Görseller",
+      "Öne çıkanlar",
+      "Açıklama",
+      "Teknik bilgiler",
+      "Nitelikler",
+    ];
+
+    for (const name of sectionNames) {
+      const trigger = within(newForm).getByRole("button", { name });
+      const icon = trigger.querySelector("svg");
+      expect(trigger).toHaveClass("justify-between");
+      expect(icon).toHaveClass("lucide-chevron-down");
+      expect(trigger.lastElementChild).toBe(icon);
+    }
+
+    const basics = within(newForm).getByRole("button", {
+      name: "Temel Bilgiler",
+    });
+    expect(basics).toHaveAttribute("aria-expanded", "true");
+    const basicsSection = basics.closest("section");
+    expect(
+      within(basicsSection).getByTestId("admin-product-price")
+    ).toBeVisible();
+    expect(
+      within(basicsSection).getByRole("checkbox", { name: "Stokta" })
+    ).toBeVisible();
+    expect(
+      within(newForm).queryByRole("button", { name: /Fiyat ve stok/i })
+    ).not.toBeInTheDocument();
+
+    const images = within(newForm).getByRole("button", { name: "Görseller" });
+    expect(images).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(newForm).queryByTestId("admin-product-add-image")
+    ).not.toBeInTheDocument();
+    fireEvent.click(images);
+    expect(images).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(images.closest("section")).getByTestId("admin-product-add-image")
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(newForm).getByTestId("admin-product-variable"));
+    const variants = within(newForm).getByRole("button", {
+      name: "Varyasyonlar",
+    });
+    expect(variants).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(newForm).queryByTestId("admin-generate-variants")
+    ).not.toBeInTheDocument();
+    created.unmount();
+
+    renderEditor("/admin/urunler/102");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Ürünü düzenle" })
+    ).toBeInTheDocument();
+    const shopLink = screen.getByRole("link", { name: "Ürüne Git" });
+    const listLink = screen.getByRole("link", { name: "Listeye dön" });
+    expect(shopLink).toHaveAttribute("href", "/urun/minimalist-seri-urun-02");
+    expect(
+      shopLink.compareDocumentPosition(listLink) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   it("shows a centered delete icon on a product image only while that image is hovered", async () => {
     mockCatalog(createSampleCatalog());
     renderEditor("/admin/urunler/101");
     const form = await screen.findByTestId("admin-product-form");
+    openFormSection(form, "Görseller");
     const tiles = within(form).getAllByTestId("admin-product-image");
     expect(tiles.length).toBeGreaterThan(0);
 
@@ -159,8 +245,11 @@ describe("admin product editor page", () => {
     mockCatalog(createSampleCatalog());
     renderEditor("/admin/urunler/yeni");
     const form = await screen.findByTestId("admin-product-form");
+    openFormSection(form, "Açıklama");
+    openFormSection(form, "Öne çıkanlar");
+    openFormSection(form, "Teknik bilgiler");
 
-    const description = within(form).getByRole("heading", { name: "Açıklama" });
+    const description = within(form).getByRole("button", { name: "Açıklama" });
     const format = within(form).getByRole("button", { name: "Başlık" });
     expect(description).toHaveClass("text-sm", "font-medium");
     expect(description.parentElement).not.toBe(format.parentElement);
@@ -207,6 +296,7 @@ describe("admin product editor page", () => {
     );
 
     fireEvent.click(within(form).getByTestId("admin-product-variable"));
+    openFormSection(form, "Varyasyonlar");
     const apply = within(form).getByRole("button", { name: "Toplu uygula" });
     expect(apply).toHaveClass(
       "inline-flex",
@@ -237,6 +327,7 @@ describe("admin product editor page", () => {
       expect(within(form).getByText(name)).toHaveClass(...titleClass);
     }
     fireEvent.click(within(form).getByTestId("admin-product-variable"));
+    openFormSection(form, "Varyasyonlar");
     expect(
       within(form).getByRole("columnheader", { name: "Terimler" })
     ).toHaveClass(...titleClass, "normal-case", "text-stone-900");
@@ -315,8 +406,10 @@ describe("admin product editor page", () => {
   it("generates exactly 2 variant rows from Siyah, Beyaz and Orta (M)", async () => {
     mockCatalog(createSampleCatalog());
     renderEditor("/admin/urunler/yeni");
-    await screen.findByTestId("admin-product-form");
+    const form = await screen.findByTestId("admin-product-form");
     fireEvent.click(screen.getByTestId("admin-product-variable"));
+    openFormSection(form, "Nitelikler");
+    openFormSection(form, "Varyasyonlar");
     fireEvent.click(screen.getByRole("checkbox", { name: "Siyah" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Beyaz" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Orta (M)" }));

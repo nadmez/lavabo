@@ -38,9 +38,16 @@ export default function AdminProductEditorPage() {
         <h1 className="text-2xl font-bold">
           {isNew ? "Yeni ürün" : "Ürünü düzenle"}
         </h1>
-        <Link to="/admin/urunler" className="text-sm underline">
-          Listeye dön
-        </Link>
+        <div className="flex items-center gap-4">
+          {product?.slug ? (
+            <Link to={`/urun/${product.slug}`} className="text-sm underline">
+              Ürüne Git
+            </Link>
+          ) : null}
+          <Link to="/admin/urunler" className="text-sm underline">
+            Listeye dön
+          </Link>
+        </div>
       </div>
       <AdminProductForm
         key={isNew ? "yeni" : id}

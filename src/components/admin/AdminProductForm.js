@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import * as Collapsible from "@radix-ui/react-collapsible";
 import {
   BetweenHorizontalStart,
   Bold,
+  ChevronDown,
   Eye,
   Heading2,
   ImagePlus,
@@ -22,6 +24,30 @@ import { resolveAssetUrl } from "@/utils/image-url";
 
 const descriptionFormatClass =
   "inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-stone-200";
+
+function FormSection({
+  title,
+  defaultOpen = false,
+  contentClassName = "space-y-3",
+  children,
+}) {
+  return (
+    <Collapsible.Root defaultOpen={defaultOpen} asChild>
+      <section className="rounded-md border border-stone-200 bg-white">
+        <Collapsible.Trigger className="group flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium text-stone-900">
+          {title}
+          <ChevronDown
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 transition-transform group-data-[state=open]:rotate-180"
+          />
+        </Collapsible.Trigger>
+        <Collapsible.Content className={`px-4 pb-4 ${contentClassName}`}>
+          {children}
+        </Collapsible.Content>
+      </section>
+    </Collapsible.Root>
+  );
+}
 
 function emptyState() {
   return {
@@ -304,96 +330,102 @@ export default function AdminProductForm({
       onSubmit={saveProduct}
       className="max-w-5xl space-y-6"
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-sm font-medium">
-          Ad
-          <input
-            data-testid="admin-product-name"
-            value={form.name}
-            onChange={(event) => {
-              const name = event.target.value;
-              patch({
-                name,
-                slug: slugTouched ? form.slug : toKebabSlug(name),
-              });
-            }}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
-          />
-        </label>
-        <label className="block text-sm font-medium">
-          Kısa ad
-          <input
-            data-testid="admin-product-slug"
-            value={form.slug}
-            onChange={(event) => {
-              setSlugTouched(true);
-              patch({ slug: event.target.value });
-            }}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
-          />
-        </label>
-        <label className="block text-sm font-medium">
-          Stok kodu
-          <input
-            value={form.sku}
-            onChange={(event) => patch({ sku: event.target.value })}
-            className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
-          />
-        </label>
-        <fieldset className="text-sm">
-          <legend className="text-sm font-medium">Ürün tipi</legend>
-          <label className="mr-4">
+      <FormSection
+        title="Temel Bilgiler"
+        defaultOpen
+        contentClassName="space-y-4"
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium">
+            Ad
             <input
-              type="radio"
-              name="product-mode"
-              checked={form.mode === "simple"}
-              onChange={() => patch({ mode: "simple" })}
-            />{" "}
-            Basit
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="product-mode"
-              data-testid="admin-product-variable"
-              checked={form.mode === "variable"}
-              onChange={() => patch({ mode: "variable" })}
-            />{" "}
-            Varyasyonlu
-          </label>
-        </fieldset>
-      </div>
-      {form.mode === "simple" ? (
-        <div className="flex flex-wrap items-end gap-4">
-          <label className="text-sm">
-            Fiyat
-            <input
-              data-testid="admin-product-price"
-              type="number"
-              min="0"
-              value={form.price}
-              onChange={(event) => patch({ price: event.target.value })}
-              className="mt-1 block rounded-md border border-stone-300 px-3 py-2"
+              data-testid="admin-product-name"
+              value={form.name}
+              onChange={(event) => {
+                const name = event.target.value;
+                patch({
+                  name,
+                  slug: slugTouched ? form.slug : toKebabSlug(name),
+                });
+              }}
+              className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
             />
           </label>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="block text-sm font-medium">
+            Kısa ad
             <input
-              type="checkbox"
-              checked={form.inStock}
-              onChange={(event) => patch({ inStock: event.target.checked })}
+              data-testid="admin-product-slug"
+              value={form.slug}
+              onChange={(event) => {
+                setSlugTouched(true);
+                patch({ slug: event.target.value });
+              }}
+              className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
             />
-            Stokta
           </label>
+          <label className="block text-sm font-medium">
+            Stok kodu
+            <input
+              value={form.sku}
+              onChange={(event) => patch({ sku: event.target.value })}
+              className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"
+            />
+          </label>
+          <fieldset className="text-sm">
+            <legend className="text-sm font-medium">Ürün tipi</legend>
+            <label className="mr-4">
+              <input
+                type="radio"
+                name="product-mode"
+                checked={form.mode === "simple"}
+                onChange={() => patch({ mode: "simple" })}
+              />{" "}
+              Basit
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="product-mode"
+                data-testid="admin-product-variable"
+                checked={form.mode === "variable"}
+                onChange={() => patch({ mode: "variable" })}
+              />{" "}
+              Varyasyonlu
+            </label>
+          </fieldset>
         </div>
-      ) : null}
-      <CategoryCheckboxList
-        categories={catalog.categories || []}
-        selectedIds={form.categoryIds}
-        onChange={(categoryIds) => patch({ categoryIds })}
-        legend="Kategoriler"
-      />
-      <section className="space-y-3">
-        <h2 className="text-sm font-medium">Görseller</h2>
+        {form.mode === "simple" ? (
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="text-sm">
+              Fiyat
+              <input
+                data-testid="admin-product-price"
+                type="number"
+                min="0"
+                value={form.price}
+                onChange={(event) => patch({ price: event.target.value })}
+                className="mt-1 block rounded-md border border-stone-300 px-3 py-2"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form.inStock}
+                onChange={(event) => patch({ inStock: event.target.checked })}
+              />
+              Stokta
+            </label>
+          </div>
+        ) : null}
+      </FormSection>
+      <FormSection title="Kategoriler" contentClassName="space-y-2">
+        <CategoryCheckboxList
+          categories={catalog.categories || []}
+          selectedIds={form.categoryIds}
+          onChange={(categoryIds) => patch({ categoryIds })}
+        />
+      </FormSection>
+      <FormSection title="Görseller">
         <div className="flex flex-wrap gap-3">
           {form.images.map((image, index) => (
             <div key={`${image}-${index}`} className="w-28">
@@ -493,9 +525,8 @@ export default function AdminProductForm({
           onClose={() => setImageModal(null)}
           onSaved={handleImageSaved}
         />
-      </section>
-      <section className="space-y-2">
-        <h2 className="text-sm font-medium">Öne çıkanlar</h2>
+      </FormSection>
+      <FormSection title="Öne çıkanlar" contentClassName="space-y-2">
         {form.highlights.map((highlight, index) => (
           <div key={index} className="flex gap-2">
             <input
@@ -533,9 +564,8 @@ export default function AdminProductForm({
           <ListPlus className="h-4 w-4" />
           Madde ekle
         </button>
-      </section>
-      <section className="space-y-2">
-        <h2 className="text-sm font-medium">Açıklama</h2>
+      </FormSection>
+      <FormSection title="Açıklama" contentClassName="space-y-2">
         <div className="flex w-full items-center gap-2 text-sm">
           <div className="flex flex-wrap gap-2">
             <button
@@ -599,9 +629,8 @@ export default function AdminProductForm({
             className="w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
           />
         )}
-      </section>
-      <section className="space-y-2">
-        <h2 className="text-sm font-medium">Teknik bilgiler</h2>
+      </FormSection>
+      <FormSection title="Teknik bilgiler" contentClassName="space-y-2">
         {form.specs.map((row, index) => (
           <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-2">
             <input
@@ -658,9 +687,8 @@ export default function AdminProductForm({
           <BetweenHorizontalStart className="h-4 w-4" />
           Satır ekle
         </button>
-      </section>
-      <section className="space-y-3">
-        <h2 className="text-sm font-medium">Nitelikler</h2>
+      </FormSection>
+      <FormSection title="Nitelikler">
         {(catalog.attributes || []).map((attribute) => (
           <div key={attribute.slug}>
             <p className="text-sm font-medium">{attribute.name}</p>
@@ -735,9 +763,9 @@ export default function AdminProductForm({
             Terim ekle
           </button>
         </div>
-      </section>
+      </FormSection>
       {form.mode === "variable" ? (
-        <section className="space-y-3">
+        <FormSection title="Varyasyonlar">
           <div className="flex flex-wrap items-end gap-2">
             <button
               type="button"
@@ -888,7 +916,7 @@ export default function AdminProductForm({
               </tbody>
             </table>
           </div>
-        </section>
+        </FormSection>
       ) : null}
       <button
         type="submit"
