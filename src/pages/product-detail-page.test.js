@@ -790,71 +790,27 @@ describe("ProductDetailPage integrated in App on /urun/:slug", () => {
     expect(backAllLink).toHaveAttribute("href", "/");
   });
 
-  it("renders back / previous / next navigation and omits prev-product-link on first product and next-product-link on last product", () => {
+  it("does not render back, previous, or next product links", () => {
     const indexed = indexCatalog(createPhase7FixtureCatalog());
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(["catalog"], indexed);
 
-    // First product (index 0: pablo-kare-plafonyer-led-avize)
-    const { unmount: unmountFirst } = renderWithProviders(<App />, {
-      initialEntries: ["/urun/pablo-kare-plafonyer-led-avize"],
-      queryClient,
-    });
-
-    const firstNav = screen.getByTestId("product-prev-next-nav");
-    const backLink = within(firstNav).getByTestId("back-to-products-link");
-    expect(backLink).toHaveAttribute("href", "/");
-    expect(backLink).toHaveTextContent(/Ürünlere geri dön/i);
-
-    expect(
-      within(firstNav).queryByTestId("prev-product-link")
-    ).not.toBeInTheDocument();
-
-    const nextFromFirst = within(firstNav).getByTestId("next-product-link");
-    expect(nextFromFirst).toHaveAttribute(
-      "href",
-      "/urun/aslan-model-rgb-masa-lambasi"
-    );
-    expect(nextFromFirst).toHaveTextContent(/Sonraki Ürün/i);
-    expect(nextFromFirst).toHaveTextContent("Aslan Model RGB Masa Lambası");
-    unmountFirst();
-
-    // Middle product (index 1: aslan-model-rgb-masa-lambasi)
-    const { unmount: unmountMiddle } = renderWithProviders(<App />, {
+    const { container } = renderWithProviders(<App />, {
       initialEntries: ["/urun/aslan-model-rgb-masa-lambasi"],
       queryClient,
     });
 
-    const middleNav = screen.getByTestId("product-prev-next-nav");
-    const prevFromMiddle = within(middleNav).getByTestId("prev-product-link");
-    expect(prevFromMiddle).toHaveAttribute(
-      "href",
-      "/urun/pablo-kare-plafonyer-led-avize"
-    );
-    expect(prevFromMiddle).toHaveTextContent(/Önceki Ürün/i);
-    expect(prevFromMiddle).toHaveTextContent("Pablo Kare Plafonyer LED Avize");
-
-    const nextFromMiddle = within(middleNav).getByTestId("next-product-link");
-    expect(nextFromMiddle).toHaveAttribute(
-      "href",
-      "/urun/kuzey-halka-sarkit-avize"
-    );
-    unmountMiddle();
-
-    // Last product (index 6: solo-duvar-aplik)
-    renderWithProviders(<App />, {
-      initialEntries: ["/urun/solo-duvar-aplik"],
-      queryClient,
-    });
-
-    const lastNav = screen.getByTestId("product-prev-next-nav");
-    expect(within(lastNav).getByTestId("prev-product-link")).toHaveAttribute(
-      "href",
-      "/urun/zen-minimal-led-avize"
-    );
     expect(
-      within(lastNav).queryByTestId("next-product-link")
+      screen.queryByTestId("product-prev-next-nav")
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("back-to-products-link")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("prev-product-link")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("next-product-link")).not.toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/Ürünlere geri dön/i);
+    expect(container.textContent).not.toMatch(/Önceki Ürün/i);
+    expect(container.textContent).not.toMatch(/Sonraki Ürün/i);
   });
 
   it("dynamically updates price, SKU, stock badge, and gallery image when selecting variant options and resets when clicking Temizle", () => {
@@ -1014,6 +970,42 @@ describe("ProductDetailPage integrated in App on /urun/:slug", () => {
     expect(specsTable).toHaveTextContent("3 Renk, Gün Işığı");
   });
 
+  it("scrolls to the top of the product image when a similar product is opened", () => {
+    const indexed = indexCatalog(createPhase7FixtureCatalog());
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(["catalog"], indexed);
+    const scrolled = [];
+    if (typeof Element.prototype.scrollIntoView !== "function") {
+      Element.prototype.scrollIntoView = () => {};
+    }
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function mockScrollIntoView(options) {
+        scrolled.push({ element: this, options });
+      });
+
+    renderWithProviders(<App />, {
+      initialEntries: ["/urun/pablo-kare-plafonyer-led-avize"],
+      queryClient,
+    });
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      within(screen.getByTestId("similar-products-section")).getByRole("link", {
+        name: /Aslan Model RGB Masa Lambası/i,
+      })
+    );
+
+    const gallery = screen.getByTestId("product-detail-gallery");
+    expect(gallery).toContainElement(screen.getByTestId("gallery-main-image"));
+    expect(scrolled).toEqual([
+      { element: gallery, options: { block: "start" } },
+    ]);
+
+    scrollIntoView.mockRestore();
+  });
+
   it("renders similar-products-section with up to 4 similar products sorted by shared category count descending then id ascending, excluding current product", () => {
     const indexed = indexCatalog(createPhase7FixtureCatalog());
     const queryClient = createTestQueryClient();
@@ -1076,8 +1068,12 @@ describe("ProductDetailPage integrated in App on /urun/:slug", () => {
       "true"
     );
 
-    // Navigate to next product (/urun/aslan-model-rgb-masa-lambasi)
-    fireEvent.click(screen.getByTestId("next-product-link"));
+    // Navigate to a similar product (/urun/aslan-model-rgb-masa-lambasi)
+    fireEvent.click(
+      within(screen.getByTestId("similar-products-section")).getByRole("link", {
+        name: /Aslan Model RGB Masa Lambası/i,
+      })
+    );
 
     expect(
       screen.getByRole("heading", {
@@ -1095,8 +1091,12 @@ describe("ProductDetailPage integrated in App on /urun/:slug", () => {
       "/assets/aslan-model-rgb-masa-lambasi/main.webp"
     );
 
-    // Navigate back to previous product (/urun/pablo-kare-plafonyer-led-avize) and confirm variant selection was reset
-    fireEvent.click(screen.getByTestId("prev-product-link"));
+    // Navigate back via a similar product (/urun/pablo-kare-plafonyer-led-avize) and confirm variant selection was reset
+    fireEvent.click(
+      within(screen.getByTestId("similar-products-section")).getByRole("link", {
+        name: /Pablo Kare Plafonyer LED Avize/i,
+      })
+    );
     expect(
       screen.queryByTestId("variant-clear-button")
     ).not.toBeInTheDocument();

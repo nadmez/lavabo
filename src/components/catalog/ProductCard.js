@@ -5,7 +5,12 @@ import QuickViewModal from "@/components/catalog/QuickViewModal";
 import { formatCatalogPriceRange } from "@/utils/format-price";
 import { handleImageError, resolveAssetUrl } from "@/utils/image-url";
 
-export default function ProductCard({ product, catalog = null, onQuickView }) {
+export default function ProductCard({
+  product,
+  catalog = null,
+  onQuickView,
+  linkState,
+}) {
   const [isQuickViewOpen, setIsQuickViewOpen] = useState(false);
   const queryClient = useContext(QueryClientContext);
   const resolvedCatalog =
@@ -33,6 +38,7 @@ export default function ProductCard({ product, catalog = null, onQuickView }) {
     >
       <Link
         to={productUrl}
+        state={linkState}
         data-testid="product-card-link"
         className="flex flex-1 flex-col"
       >

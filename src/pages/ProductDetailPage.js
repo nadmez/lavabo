@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router";
 import Breadcrumbs from "@/components/catalog/Breadcrumbs";
 import { termsMatch } from "@/components/catalog/FilterSidebar";
 import LoadingSkeleton from "@/components/catalog/LoadingSkeleton";
@@ -55,18 +55,15 @@ function getSimilarProducts(catalog, product) {
 }
 
 function ProductDetailContent({ product, catalog }) {
+  const location = useLocation();
+  const galleryRef = useRef(null);
   const [selectedTerms, setSelectedTerms] = useState({});
   const [activeTab, setActiveTab] = useState("description");
 
-  const products = Array.isArray(catalog?.products) ? catalog.products : [];
-  const productIndex = products.findIndex(
-    (p) => p && (p.id === product.id || p.slug === product.slug)
-  );
-  const prevProduct = productIndex > 0 ? products[productIndex - 1] : null;
-  const nextProduct =
-    productIndex >= 0 && productIndex < products.length - 1
-      ? products[productIndex + 1]
-      : null;
+  useLayoutEffect(() => {
+    if (location.state?.scrollToProductImage !== true) return;
+    galleryRef.current?.scrollIntoView({ block: "start" });
+  }, [location.state]);
 
   const rawAttributes =
     product.attributes && typeof product.attributes === "object"
@@ -171,53 +168,19 @@ function ProductDetailContent({ product, catalog }) {
 
   return (
     <div>
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mb-6">
         <Breadcrumbs catalog={catalog} product={product} />
-
-        <nav
-          data-testid="product-prev-next-nav"
-          aria-label="Ürün gezinme"
-          className="flex flex-wrap items-center gap-3 text-xs font-medium text-stone-600"
-        >
-          <Link
-            to="/"
-            data-testid="back-to-products-link"
-            className="rounded border border-stone-200 bg-white px-2.5 py-1 hover:border-stone-400 hover:text-stone-900"
-          >
-            Ürünlere geri dön
-          </Link>
-
-          {prevProduct ? (
-            <Link
-              to={`/urun/${prevProduct.slug}`}
-              data-testid="prev-product-link"
-              className="rounded border border-stone-200 bg-white px-2.5 py-1 hover:border-stone-400 hover:text-stone-900"
-            >
-              <span>Önceki Ürün: </span>
-              <span className="font-semibold">{prevProduct.name}</span>
-            </Link>
-          ) : null}
-
-          {nextProduct ? (
-            <Link
-              to={`/urun/${nextProduct.slug}`}
-              data-testid="next-product-link"
-              className="rounded border border-stone-200 bg-white px-2.5 py-1 hover:border-stone-400 hover:text-stone-900"
-            >
-              <span>Sonraki Ürün: </span>
-              <span className="font-semibold">{nextProduct.name}</span>
-            </Link>
-          ) : null}
-        </nav>
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        <ProductGallery
-          key={product.slug}
-          product={product}
-          images={product.images}
-          variantImage={variantImage}
-        />
+        <div ref={galleryRef} data-testid="product-detail-gallery">
+          <ProductGallery
+            key={product.slug}
+            product={product}
+            images={product.images}
+            variantImage={variantImage}
+          />
+        </div>
 
         <div className="space-y-6">
           <div>
@@ -380,6 +343,7 @@ function ProductDetailContent({ product, catalog }) {
                 key={simProduct.id}
                 product={simProduct}
                 catalog={catalog}
+                linkState={{ scrollToProductImage: true }}
               />
             ))}
           </ul>
