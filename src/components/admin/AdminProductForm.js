@@ -22,6 +22,49 @@ import { generateVariantRows } from "@/admin/variants";
 import { toKebabSlug } from "@/utils/slugify";
 import { resolveAssetUrl } from "@/utils/image-url";
 
+function toVariantPayload(variant) {
+  return {
+    ...(variant.id ? { id: variant.id } : {}),
+    sku: variant.sku,
+    price: Number(variant.price),
+    ...(variant.regularPrice !== "" && variant.regularPrice != null
+      ? { regularPrice: Number(variant.regularPrice) }
+      : {}),
+    inStock: variant.inStock === true,
+    terms: variant.terms,
+    ...(variant.image ? { image: variant.image } : {}),
+  };
+}
+
+export function productPayloadFromForm(form) {
+  const attributes = {};
+  for (const selection of form.selections) {
+    if (selection.termSlugs.length > 0) {
+      attributes[selection.slug] = selection.termSlugs;
+    }
+  }
+  const specs = {};
+  for (const row of form.specs) {
+    if (row.key.trim()) specs[row.key.trim()] = row.value;
+  }
+  return {
+    name: form.name,
+    slug: form.slug || toKebabSlug(form.name),
+    sku: form.sku,
+    categoryIds: form.categoryIds,
+    images: form.images,
+    highlights: form.highlights.map((item) => item.trim()).filter(Boolean),
+    descriptionHtml: form.descriptionHtml,
+    specs,
+    attributes,
+    variants:
+      form.mode === "variable" ? form.variants.map(toVariantPayload) : [],
+    priceMin: Number(form.price) || 0,
+    priceMax: Number(form.price) || 0,
+    inStock: form.inStock === true,
+  };
+}
+
 const descriptionFormatClass =
   "inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-stone-200";
 
@@ -255,43 +298,7 @@ export default function AdminProductForm({
 
   async function saveProduct(event) {
     event.preventDefault();
-    const attributes = {};
-    for (const selection of form.selections) {
-      if (selection.termSlugs.length > 0)
-        attributes[selection.slug] = selection.termSlugs;
-    }
-    const specs = {};
-    for (const row of form.specs) {
-      if (row.key.trim()) specs[row.key.trim()] = row.value;
-    }
-    const payload = {
-      name: form.name,
-      slug: form.slug || toKebabSlug(form.name),
-      sku: form.sku,
-      categoryIds: form.categoryIds,
-      images: form.images,
-      highlights: form.highlights.map((item) => item.trim()).filter(Boolean),
-      descriptionHtml: form.descriptionHtml,
-      specs,
-      attributes,
-      variants:
-        form.mode === "variable"
-          ? form.variants.map((variant) => ({
-              ...(variant.id ? { id: variant.id } : {}),
-              sku: variant.sku,
-              price: Number(variant.price),
-              ...(variant.regularPrice !== "" && variant.regularPrice != null
-                ? { regularPrice: Number(variant.regularPrice) }
-                : {}),
-              inStock: variant.inStock === true,
-              terms: variant.terms,
-              ...(variant.image ? { image: variant.image } : {}),
-            }))
-          : [],
-      priceMin: Number(form.price) || 0,
-      priceMax: Number(form.price) || 0,
-      inStock: form.inStock === true,
-    };
+    const payload = productPayloadFromForm(form);
     try {
       const saved = isNew
         ? await adminFetch("/api/admin/products", {

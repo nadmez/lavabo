@@ -1,4 +1,4 @@
-import { termsMatch } from "@/components/catalog/FilterSidebar";
+import { termsMatch } from "@/data/catalog-query";
 
 export function resolveAttributeTerm(catalog, attrSlug, termSlug) {
   const attr =

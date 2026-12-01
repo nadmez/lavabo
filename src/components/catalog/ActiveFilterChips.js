@@ -1,4 +1,4 @@
-import { termsMatch } from "@/components/catalog/FilterSidebar";
+import { termsMatch } from "@/data/catalog-query";
 
 function resolveTermLabel(catalog, attrSlug, termSlug) {
   if (!(catalog?.attributesBySlug instanceof Map)) {

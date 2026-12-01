@@ -2,16 +2,20 @@ import { useMemo, useState } from "react";
 import { useParams } from "react-router";
 import ActiveFilterChips from "@/components/catalog/ActiveFilterChips";
 import Breadcrumbs from "@/components/catalog/Breadcrumbs";
-import FilterSidebar, { termsMatch } from "@/components/catalog/FilterSidebar";
+import FilterSidebar from "@/components/catalog/FilterSidebar";
 import ListingToolbar from "@/components/catalog/ListingToolbar";
 import LoadingSkeleton from "@/components/catalog/LoadingSkeleton";
 import MobileFilterDrawer from "@/components/catalog/MobileFilterDrawer";
 import Pagination from "@/components/catalog/Pagination";
 import ProductCard from "@/components/catalog/ProductCard";
 import { queryProducts } from "@/data/catalog-query";
-import { useCatalogSearchParams } from "@/hooks/use-catalog-search-params";
+import {
+  removeAttributeTerm,
+  toggleAttributeTerm,
+  useCatalogSearchParams,
+} from "@/hooks/use-catalog-search-params";
 import { brandMetaProps, usePageMeta } from "@/hooks/use-page-meta";
-import { useCatalog, useProducts } from "@/hooks/use-products";
+import { useCatalog } from "@/hooks/use-products";
 
 export function sanitizeCategoryDescriptionHtml(rawHtml) {
   if (typeof rawHtml !== "string" || !rawHtml.trim()) {
@@ -38,32 +42,15 @@ export default function ProductListingPage() {
   const { params, setParams } = useCatalogSearchParams();
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
-  const {
-    data: catalog,
-    isError: isCatalogError,
-    error: catalogError,
-    refetch: refetchCatalog,
-  } = useCatalog();
-  const {
-    data: productsData,
-    isPending,
-    isError,
-    error,
-    refetch: refetchProducts,
-  } = useProducts({
-    ...params,
-    categorySlug,
-  });
+  const { data: catalog, isPending, isError, error, refetch } = useCatalog();
 
   const data = useMemo(() => {
-    if (catalog) {
-      return queryProducts(catalog, {
-        ...params,
-        categorySlug,
-      });
-    }
-    return productsData;
-  }, [catalog, productsData, params, categorySlug]);
+    if (!catalog) return undefined;
+    return queryProducts(catalog, {
+      ...params,
+      categorySlug,
+    });
+  }, [catalog, params, categorySlug]);
 
   const activeCategory =
     categorySlug && catalog?.categoriesBySlug instanceof Map
@@ -104,8 +91,7 @@ export default function ProductListingPage() {
     );
   }
 
-  if ((isError || isCatalogError) && !data) {
-    const resolvedError = error || catalogError;
+  if (isError && !data) {
     return (
       <div className="mx-auto max-w-6xl px-6 py-12">
         <div
@@ -114,15 +100,13 @@ export default function ProductListingPage() {
           className="rounded border border-red-300 bg-red-50 p-4 text-red-800"
         >
           <p>
-            Katalog verileri yüklenemedi:{" "}
-            {resolvedError?.message || "Bilinmeyen hata"}
+            Katalog verileri yüklenemedi: {error?.message || "Bilinmeyen hata"}
           </p>
           <button
             type="button"
             data-testid="catalog-retry-button"
             onClick={() => {
-              refetchCatalog();
-              refetchProducts();
+              refetch();
             }}
             className="mt-3 inline-flex items-center rounded-md bg-red-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
           >
@@ -150,50 +134,25 @@ export default function ProductListingPage() {
   };
 
   const handleToggleAttributeTerm = (attrSlug, termSlug) => {
-    setParams((currentParams) => {
-      const currentAttributes = currentParams.attributes || {};
-      const existingTerms = Array.isArray(currentAttributes[attrSlug])
-        ? currentAttributes[attrSlug]
-        : [];
-      const isSelected = existingTerms.some((t) => termsMatch(t, termSlug));
-      const nextTerms = isSelected
-        ? existingTerms.filter((t) => !termsMatch(t, termSlug))
-        : [...existingTerms, termSlug];
-
-      const nextAttributes = { ...currentAttributes };
-      if (nextTerms.length > 0) {
-        nextAttributes[attrSlug] = nextTerms;
-      } else {
-        delete nextAttributes[attrSlug];
-      }
-
-      return {
-        attributes: nextAttributes,
-        page: 1,
-      };
-    });
+    setParams((currentParams) => ({
+      attributes: toggleAttributeTerm(
+        currentParams.attributes,
+        attrSlug,
+        termSlug
+      ),
+      page: 1,
+    }));
   };
 
   const handleRemoveAttributeTerm = (attrSlug, termSlug) => {
-    setParams((currentParams) => {
-      const currentAttributes = currentParams.attributes || {};
-      const existingTerms = Array.isArray(currentAttributes[attrSlug])
-        ? currentAttributes[attrSlug]
-        : [];
-      const nextTerms = existingTerms.filter((t) => !termsMatch(t, termSlug));
-
-      const nextAttributes = { ...currentAttributes };
-      if (nextTerms.length > 0) {
-        nextAttributes[attrSlug] = nextTerms;
-      } else {
-        delete nextAttributes[attrSlug];
-      }
-
-      return {
-        attributes: nextAttributes,
-        page: 1,
-      };
-    });
+    setParams((currentParams) => ({
+      attributes: removeAttributeTerm(
+        currentParams.attributes,
+        attrSlug,
+        termSlug
+      ),
+      page: 1,
+    }));
   };
 
   const handleClearAllFilters = () => {

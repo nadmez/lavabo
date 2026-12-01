@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
+import { termsMatch } from "@/data/catalog-query";
 
 const DEFAULT_KNOWN_ATTRIBUTE_SLUGS = [
   "lineer-urun-boyutu",
@@ -159,6 +160,31 @@ export function serializeCatalogSearchParams(params = {}) {
   }
 
   return sp;
+}
+
+function attributeMapWithTerms(attributes, attrSlug, nextTerms) {
+  const next = { ...(attributes || {}) };
+  if (nextTerms.length > 0) next[attrSlug] = nextTerms;
+  else delete next[attrSlug];
+  return next;
+}
+
+export function toggleAttributeTerm(attributes, attrSlug, termSlug) {
+  const existing = Array.isArray(attributes?.[attrSlug])
+    ? attributes[attrSlug]
+    : [];
+  const nextTerms = existing.some((term) => termsMatch(term, termSlug))
+    ? existing.filter((term) => !termsMatch(term, termSlug))
+    : [...existing, termSlug];
+  return attributeMapWithTerms(attributes, attrSlug, nextTerms);
+}
+
+export function removeAttributeTerm(attributes, attrSlug, termSlug) {
+  const existing = Array.isArray(attributes?.[attrSlug])
+    ? attributes[attrSlug]
+    : [];
+  const nextTerms = existing.filter((term) => !termsMatch(term, termSlug));
+  return attributeMapWithTerms(attributes, attrSlug, nextTerms);
 }
 
 export function useCatalogSearchParams() {

@@ -41,7 +41,7 @@ function stripRenkSuffix(slug) {
   return slug.endsWith("-renk") && slug.length > 5 ? slug.slice(0, -5) : slug;
 }
 
-function termsMatch(slugA, slugB) {
+export function termsMatch(slugA, slugB) {
   if (typeof slugA !== "string" || typeof slugB !== "string") return false;
   const a = slugA.trim();
   const b = slugB.trim();

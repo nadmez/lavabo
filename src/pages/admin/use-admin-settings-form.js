@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { adminFetch } from "@/admin/api";
 import { useAdminCatalog } from "@/admin/use-admin-catalog";
+import { ALLOWED_CURRENCIES } from "@/data/catalog-validation";
 import { HOME_SHOWCASE_SECTIONS } from "@/data/home-sections";
 import { MAIN_NAV_CATEGORIES, SHOWROOM_CONTACT } from "@/data/navigation";
 import {
@@ -8,7 +9,7 @@ import {
   DEFAULT_PAGE_TITLE,
 } from "@/hooks/use-page-meta";
 
-export const SETTINGS_CURRENCIES = ["TRY", "USD", "EUR", "GBP"];
+export const SETTINGS_CURRENCIES = ALLOWED_CURRENCIES;
 
 function legacySettings(catalog) {
   const bySlug = new Map(

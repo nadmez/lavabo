@@ -190,6 +190,40 @@ function httpError(message, status = 400) {
   return error;
 }
 
+function redirectTarget(location, targetUrl) {
+  let nextUrl;
+  try {
+    nextUrl = new URL(location, targetUrl);
+  } catch {
+    return { error: httpError("Geçerli bir görsel bağlantısı girin.", 400) };
+  }
+  if (
+    (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") ||
+    !nextUrl.hostname
+  ) {
+    return {
+      error: httpError(
+        "Yalnızca http veya https bağlantıları desteklenir.",
+        400
+      ),
+    };
+  }
+  return { url: nextUrl };
+}
+
+function remoteImageTooLarge(totalBytes) {
+  return Number(totalBytes) > MAX_IMAGE_BYTES;
+}
+
+function buildRemoteImage(chunks, format, decodedSegment) {
+  const stem = toKebabSlug(path.posix.parse(decodedSegment).name) || "gorsel";
+  return {
+    buffer: Buffer.concat(chunks),
+    mime: format.mime,
+    filename: `${stem}${format.extension}`,
+  };
+}
+
 function requestRemoteImage(targetUrl, originalPathname, redirectCount = 0) {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -226,28 +260,18 @@ function requestRemoteImage(targetUrl, originalPathname, redirectCount = 0) {
           redirectCount < 5
         ) {
           upstream.resume();
-          let nextUrl;
-          try {
-            nextUrl = new URL(upstream.headers.location, targetUrl);
-          } catch {
-            fail(httpError("Geçerli bir görsel bağlantısı girin.", 400));
-            return;
-          }
-          if (
-            (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") ||
-            !nextUrl.hostname
-          ) {
-            fail(
-              httpError(
-                "Yalnızca http veya https bağlantıları desteklenir.",
-                400
-              )
-            );
+          const redirect = redirectTarget(upstream.headers.location, targetUrl);
+          if (redirect.error) {
+            fail(redirect.error);
             return;
           }
           settled = true;
           resolve(
-            requestRemoteImage(nextUrl, originalPathname, redirectCount + 1)
+            requestRemoteImage(
+              redirect.url,
+              originalPathname,
+              redirectCount + 1
+            )
           );
           return;
         }
@@ -281,7 +305,7 @@ function requestRemoteImage(targetUrl, originalPathname, redirectCount = 0) {
         const contentLengthHeader = upstream.headers["content-length"];
         if (
           contentLengthHeader !== undefined &&
-          Number(contentLengthHeader) > MAX_IMAGE_BYTES
+          remoteImageTooLarge(contentLengthHeader)
         ) {
           fail(httpError("Dosya 10 MB sınırını aşıyor.", 400));
           upstream.destroy();
@@ -295,7 +319,7 @@ function requestRemoteImage(targetUrl, originalPathname, redirectCount = 0) {
         upstream.on("data", (chunk) => {
           if (settled) return;
           totalBytes += chunk.length;
-          if (totalBytes > MAX_IMAGE_BYTES) {
+          if (remoteImageTooLarge(totalBytes)) {
             fail(httpError("Dosya 10 MB sınırını aşıyor.", 400));
             upstream.destroy();
             req.destroy();
@@ -318,13 +342,7 @@ function requestRemoteImage(targetUrl, originalPathname, redirectCount = 0) {
             fail(httpError("Dosya boş.", 400));
             return;
           }
-          const stem =
-            toKebabSlug(path.posix.parse(decodedSegment).name) || "gorsel";
-          succeed({
-            buffer: Buffer.concat(chunks),
-            mime: format.mime,
-            filename: `${stem}${format.extension}`,
-          });
+          succeed(buildRemoteImage(chunks, format, decodedSegment));
         });
       }
     );
@@ -361,213 +379,268 @@ async function fetchRemoteImage(rawUrl) {
   return requestRemoteImage(parsedUrl, parsedUrl.pathname);
 }
 
-async function handleAdminRequest(
+async function handleSession(req, res) {
+  sendJson(res, 200, { authenticated: isAuthenticated(req) });
+}
+
+async function handleLogin(req, res) {
+  const body = await readJson(req);
+  const password = getAdminPassword();
+  if (!password) {
+    sendJson(res, 503, { error: "Yönetici parolası yapılandırılmamış." });
+    return;
+  }
+  if (!passwordsMatch(body.password, password)) {
+    sendJson(res, 401, { error: "Parola hatalı." });
+    return;
+  }
+  sendJson(
+    res,
+    200,
+    { ok: true },
+    { "Set-Cookie": sessionCookie(createSessionToken()) }
+  );
+}
+
+async function handleLogout(req, res) {
+  sendJson(res, 200, { ok: true }, { "Set-Cookie": clearSessionCookie() });
+}
+
+async function handleGetCatalog(req, res, { catalogPath }) {
+  ensureCatalogFile(catalogPath);
+  sendJson(res, 200, readCatalog(catalogPath));
+}
+
+async function handlePutCatalog(req, res, { catalogPath }) {
+  const body = await readJson(req);
+  sendJson(res, 200, await saveCatalog(catalogPath, body));
+}
+
+async function handleSiteSettings(req, res, { catalogPath }) {
+  const body = await readJson(req);
+  const catalog = await mutateCatalog(catalogPath, (current) =>
+    catalogMutations.replaceSiteSettings(current, body)
+  );
+  sendJson(res, 200, catalog);
+}
+
+async function handleResetCatalog(req, res, { catalogPath }) {
+  const body = await readJson(req);
+  const mode = body.mode === "sample" ? "sample" : "empty";
+  sendJson(res, 200, await resetCatalog(catalogPath, mode));
+}
+
+async function handleAddCategory(req, res, { catalogPath }) {
+  const body = await readJson(req);
+  sendJson(
+    res,
+    200,
+    await mutateCatalog(catalogPath, (current) =>
+      catalogMutations.addCategory(current, body)
+    )
+  );
+}
+
+async function handleAddAttribute(req, res, { catalogPath }) {
+  const body = await readJson(req);
+  sendJson(
+    res,
+    200,
+    await mutateCatalog(catalogPath, (current) =>
+      catalogMutations.addAttribute(current, body)
+    )
+  );
+}
+
+async function handleAddProduct(req, res, { catalogPath }) {
+  const body = await readJson(req);
+  sendJson(
+    res,
+    200,
+    await mutateCatalog(catalogPath, (current) =>
+      catalogMutations.addProduct(current, body)
+    )
+  );
+}
+
+async function handleUpload(req, res, { assetsDir }) {
+  const buffer = await readBody(req, 12 * 1024 * 1024);
+  const parsed = parseMultipart(buffer, req.headers["content-type"]);
+  const file =
+    parsed.files.find((item) => item.field === "file") || parsed.files[0];
+  if (!file) {
+    sendJson(res, 400, { error: "Dosya gerekli." });
+    return;
+  }
+  const storedPath = saveUploadedImage({
+    assetsDir,
+    productSlug: parsed.fields.productSlug,
+    originalName: file.filename,
+    mime: file.mime,
+    buffer: file.buffer,
+  });
+  sendJson(res, 200, { path: storedPath });
+}
+
+async function handleImageFromUrl(req, res) {
+  const body = await readJson(req);
+  const image = await fetchRemoteImage(body?.url);
+  res.writeHead(200, {
+    "Content-Type": image.mime,
+    "Content-Length": image.buffer.length,
+    "Cache-Control": "no-store",
+    "X-Image-Filename": image.filename,
+  });
+  res.end(image.buffer);
+}
+
+const publicAdminRoutes = [
+  { method: "GET", path: "/api/admin/session", handle: handleSession },
+  { method: "POST", path: "/api/admin/login", handle: handleLogin },
+  { method: "POST", path: "/api/admin/logout", handle: handleLogout },
+];
+
+const authedAdminRoutes = [
+  { method: "GET", path: "/api/admin/catalog", handle: handleGetCatalog },
+  { method: "PUT", path: "/api/admin/catalog", handle: handlePutCatalog },
+  {
+    method: "PUT",
+    path: "/api/admin/site-settings",
+    handle: handleSiteSettings,
+  },
+  { method: "POST", path: "/api/admin/reset", handle: handleResetCatalog },
+  {
+    method: "POST",
+    path: "/api/admin/categories",
+    handle: handleAddCategory,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/attributes",
+    handle: handleAddAttribute,
+  },
+  { method: "POST", path: "/api/admin/products", handle: handleAddProduct },
+  { method: "POST", path: "/api/admin/upload", handle: handleUpload },
+  {
+    method: "POST",
+    path: "/api/admin/image-from-url",
+    handle: handleImageFromUrl,
+  },
+];
+
+function findAdminRoute(routes, method, pathname) {
+  return routes.find(
+    (route) => route.method === method && route.path === pathname
+  );
+}
+
+async function handleCategoryById(req, res, { catalogPath, pathname }) {
+  const match = pathname.match(/^\/api\/admin\/categories\/(\d+)$/);
+  if (!match || (req.method !== "PUT" && req.method !== "DELETE")) return false;
+  const id = Number(match[1]);
+  if (req.method === "DELETE") {
+    sendJson(
+      res,
+      200,
+      await mutateCatalog(catalogPath, (current) =>
+        catalogMutations.removeCategory(current, id)
+      )
+    );
+    return true;
+  }
+  const body = await readJson(req);
+  sendJson(
+    res,
+    200,
+    await mutateCatalog(catalogPath, (current) =>
+      catalogMutations.updateCategory(current, id, body)
+    )
+  );
+  return true;
+}
+
+async function handleAttributeBySlug(req, res, { catalogPath, pathname }) {
+  const match = pathname.match(/^\/api\/admin\/attributes\/([^/]+)$/);
+  if (!match || (req.method !== "PUT" && req.method !== "DELETE")) return false;
+  const slug = decodeURIComponent(match[1]);
+  if (req.method === "DELETE") {
+    sendJson(
+      res,
+      200,
+      await mutateCatalog(catalogPath, (current) =>
+        catalogMutations.removeAttribute(current, slug)
+      )
+    );
+    return true;
+  }
+  const body = await readJson(req);
+  sendJson(
+    res,
+    200,
+    await mutateCatalog(catalogPath, (current) =>
+      catalogMutations.updateAttribute(current, slug, body)
+    )
+  );
+  return true;
+}
+
+async function handleProductById(
   req,
   res,
   { catalogPath, assetsDir, pathname }
 ) {
-  if (req.method === "GET" && pathname === "/api/admin/session") {
-    sendJson(res, 200, { authenticated: isAuthenticated(req) });
-    return;
-  }
-
-  if (req.method === "POST" && pathname === "/api/admin/login") {
-    const body = await readJson(req);
-    const password = getAdminPassword();
-    if (!password) {
-      sendJson(res, 503, { error: "Yönetici parolası yapılandırılmamış." });
-      return;
-    }
-    if (!passwordsMatch(body.password, password)) {
-      sendJson(res, 401, { error: "Parola hatalı." });
-      return;
-    }
-    sendJson(
-      res,
-      200,
-      { ok: true },
-      { "Set-Cookie": sessionCookie(createSessionToken()) }
+  const match = pathname.match(/^\/api\/admin\/products\/(\d+)$/);
+  if (!match || (req.method !== "PUT" && req.method !== "DELETE")) return false;
+  const id = Number(match[1]);
+  if (req.method === "DELETE") {
+    ensureCatalogFile(catalogPath);
+    const existing = readCatalog(catalogPath).products?.find(
+      (product) => product.id === id
     );
-    return;
+    const catalog = await mutateCatalog(catalogPath, (current) =>
+      catalogMutations.removeProduct(current, id)
+    );
+    if (existing?.slug) removeProductAssetDir(assetsDir, existing.slug);
+    sendJson(res, 200, catalog);
+    return true;
   }
+  const body = await readJson(req);
+  sendJson(
+    res,
+    200,
+    await mutateCatalog(catalogPath, (current) =>
+      catalogMutations.updateProduct(current, id, body)
+    )
+  );
+  return true;
+}
 
-  if (req.method === "POST" && pathname === "/api/admin/logout") {
-    sendJson(res, 200, { ok: true }, { "Set-Cookie": clearSessionCookie() });
+async function handleAdminRequest(req, res, ctx) {
+  const publicRoute = findAdminRoute(
+    publicAdminRoutes,
+    req.method,
+    ctx.pathname
+  );
+  if (publicRoute) {
+    await publicRoute.handle(req, res, ctx);
     return;
   }
 
   requireAuth(req);
 
-  if (req.method === "GET" && pathname === "/api/admin/catalog") {
-    ensureCatalogFile(catalogPath);
-    sendJson(res, 200, readCatalog(catalogPath));
+  const authedRoute = findAdminRoute(
+    authedAdminRoutes,
+    req.method,
+    ctx.pathname
+  );
+  if (authedRoute) {
+    await authedRoute.handle(req, res, ctx);
     return;
   }
 
-  if (req.method === "PUT" && pathname === "/api/admin/catalog") {
-    const body = await readJson(req);
-    sendJson(res, 200, await saveCatalog(catalogPath, body));
-    return;
-  }
-
-  if (req.method === "PUT" && pathname === "/api/admin/site-settings") {
-    const body = await readJson(req);
-    const catalog = await mutateCatalog(catalogPath, (current) =>
-      catalogMutations.replaceSiteSettings(current, body)
-    );
-    sendJson(res, 200, catalog);
-    return;
-  }
-
-  if (req.method === "POST" && pathname === "/api/admin/reset") {
-    const body = await readJson(req);
-    const mode = body.mode === "sample" ? "sample" : "empty";
-    sendJson(res, 200, await resetCatalog(catalogPath, mode));
-    return;
-  }
-
-  if (req.method === "POST" && pathname === "/api/admin/categories") {
-    const body = await readJson(req);
-    sendJson(
-      res,
-      200,
-      await mutateCatalog(catalogPath, (current) =>
-        catalogMutations.addCategory(current, body)
-      )
-    );
-    return;
-  }
-
-  let match = pathname.match(/^\/api\/admin\/categories\/(\d+)$/);
-  if (match && (req.method === "PUT" || req.method === "DELETE")) {
-    const id = Number(match[1]);
-    if (req.method === "DELETE") {
-      sendJson(
-        res,
-        200,
-        await mutateCatalog(catalogPath, (current) =>
-          catalogMutations.removeCategory(current, id)
-        )
-      );
-      return;
-    }
-    const body = await readJson(req);
-    sendJson(
-      res,
-      200,
-      await mutateCatalog(catalogPath, (current) =>
-        catalogMutations.updateCategory(current, id, body)
-      )
-    );
-    return;
-  }
-
-  if (req.method === "POST" && pathname === "/api/admin/attributes") {
-    const body = await readJson(req);
-    sendJson(
-      res,
-      200,
-      await mutateCatalog(catalogPath, (current) =>
-        catalogMutations.addAttribute(current, body)
-      )
-    );
-    return;
-  }
-
-  match = pathname.match(/^\/api\/admin\/attributes\/([^/]+)$/);
-  if (match && (req.method === "PUT" || req.method === "DELETE")) {
-    const slug = decodeURIComponent(match[1]);
-    if (req.method === "DELETE") {
-      sendJson(
-        res,
-        200,
-        await mutateCatalog(catalogPath, (current) =>
-          catalogMutations.removeAttribute(current, slug)
-        )
-      );
-      return;
-    }
-    const body = await readJson(req);
-    sendJson(
-      res,
-      200,
-      await mutateCatalog(catalogPath, (current) =>
-        catalogMutations.updateAttribute(current, slug, body)
-      )
-    );
-    return;
-  }
-
-  if (req.method === "POST" && pathname === "/api/admin/products") {
-    const body = await readJson(req);
-    sendJson(
-      res,
-      200,
-      await mutateCatalog(catalogPath, (current) =>
-        catalogMutations.addProduct(current, body)
-      )
-    );
-    return;
-  }
-
-  match = pathname.match(/^\/api\/admin\/products\/(\d+)$/);
-  if (match && (req.method === "PUT" || req.method === "DELETE")) {
-    const id = Number(match[1]);
-    if (req.method === "DELETE") {
-      ensureCatalogFile(catalogPath);
-      const existing = readCatalog(catalogPath).products?.find(
-        (product) => product.id === id
-      );
-      const catalog = await mutateCatalog(catalogPath, (current) =>
-        catalogMutations.removeProduct(current, id)
-      );
-      if (existing?.slug) removeProductAssetDir(assetsDir, existing.slug);
-      sendJson(res, 200, catalog);
-      return;
-    }
-    const body = await readJson(req);
-    sendJson(
-      res,
-      200,
-      await mutateCatalog(catalogPath, (current) =>
-        catalogMutations.updateProduct(current, id, body)
-      )
-    );
-    return;
-  }
-
-  if (req.method === "POST" && pathname === "/api/admin/upload") {
-    const buffer = await readBody(req, 12 * 1024 * 1024);
-    const parsed = parseMultipart(buffer, req.headers["content-type"]);
-    const file =
-      parsed.files.find((item) => item.field === "file") || parsed.files[0];
-    if (!file) {
-      sendJson(res, 400, { error: "Dosya gerekli." });
-      return;
-    }
-    const storedPath = saveUploadedImage({
-      assetsDir,
-      productSlug: parsed.fields.productSlug,
-      originalName: file.filename,
-      mime: file.mime,
-      buffer: file.buffer,
-    });
-    sendJson(res, 200, { path: storedPath });
-    return;
-  }
-
-  if (req.method === "POST" && pathname === "/api/admin/image-from-url") {
-    const body = await readJson(req);
-    const image = await fetchRemoteImage(body?.url);
-    res.writeHead(200, {
-      "Content-Type": image.mime,
-      "Content-Length": image.buffer.length,
-      "Cache-Control": "no-store",
-      "X-Image-Filename": image.filename,
-    });
-    res.end(image.buffer);
-    return;
-  }
+  if (await handleCategoryById(req, res, ctx)) return;
+  if (await handleAttributeBySlug(req, res, ctx)) return;
+  if (await handleProductById(req, res, ctx)) return;
 
   sendJson(res, 404, { error: "Bulunamadı." });
 }

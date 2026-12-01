@@ -1,30 +1,6 @@
-const tryFormatter = new Intl.NumberFormat("tr-TR", {
-  style: "currency",
-  currency: "TRY",
-  maximumFractionDigits: 0,
-});
+import { ALLOWED_CURRENCIES as CURRENCY_LIST } from "@/data/catalog-validation";
 
-export function formatTryCurrency(amount) {
-  if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
-    return "₺0";
-  }
-  return tryFormatter.format(amount);
-}
-
-export function formatProductPriceRange(priceMin, priceMax) {
-  if (
-    typeof priceMin === "number" &&
-    typeof priceMax === "number" &&
-    Number.isFinite(priceMin) &&
-    Number.isFinite(priceMax) &&
-    priceMax > priceMin
-  ) {
-    return `${formatTryCurrency(priceMin)} – ${formatTryCurrency(priceMax)}`;
-  }
-  return formatTryCurrency(priceMin);
-}
-
-const ALLOWED_CURRENCIES = new Set(["TRY", "USD", "EUR", "GBP"]);
+const ALLOWED_CURRENCIES = new Set(CURRENCY_LIST);
 const formatterCache = new Map();
 
 function currencyFormatter(locale, currency) {
@@ -59,6 +35,16 @@ export function formatCurrency(amount, options = {}) {
     return formatter.format(0);
   }
   return formatter.format(amount);
+}
+
+const TRY_FORMAT = { currency: "TRY", locale: "tr-TR" };
+
+export function formatTryCurrency(amount) {
+  return formatCurrency(amount, TRY_FORMAT);
+}
+
+export function formatProductPriceRange(priceMin, priceMax) {
+  return formatPriceRange(priceMin, priceMax, TRY_FORMAT);
 }
 
 export function formatPriceRange(priceMin, priceMax, options = {}) {

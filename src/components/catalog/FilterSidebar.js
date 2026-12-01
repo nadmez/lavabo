@@ -1,14 +1,4 @@
-function stripRenkSuffix(slug) {
-  return slug.endsWith("-renk") && slug.length > 5 ? slug.slice(0, -5) : slug;
-}
-
-export function termsMatch(slugA, slugB) {
-  if (typeof slugA !== "string" || typeof slugB !== "string") return false;
-  const a = slugA.trim();
-  const b = slugB.trim();
-  if (!a || !b) return false;
-  return a === b || stripRenkSuffix(a) === stripRenkSuffix(b);
-}
+import { termsMatch } from "@/data/catalog-query";
 
 export default function FilterSidebar({
   facets,

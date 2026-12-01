@@ -1,3 +1,20 @@
+async function readResponseData(response) {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { error: text };
+  }
+}
+
+function throwResponseError(response, data, fallbackMessage) {
+  const error = new Error(data?.error || fallbackMessage);
+  error.status = response.status;
+  error.data = data;
+  throw error;
+}
+
 export async function adminFetch(path, options = {}) {
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -12,20 +29,9 @@ export async function adminFetch(path, options = {}) {
     },
     body: hasObjectBody ? JSON.stringify(options.body) : options.body,
   });
-  const text = await response.text();
-  let data = null;
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { error: text };
-    }
-  }
+  const data = await readResponseData(response);
   if (!response.ok) {
-    const error = new Error(data?.error || "İstek başarısız.");
-    error.status = response.status;
-    error.data = data;
-    throw error;
+    throwResponseError(response, data, "İstek başarısız.");
   }
   return data;
 }
@@ -57,19 +63,8 @@ export async function adminFetchImageFromUrl(url) {
     body: JSON.stringify({ url }),
   });
   if (!response.ok) {
-    const text = await response.text();
-    let data = null;
-    if (text) {
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = { error: text };
-      }
-    }
-    const error = new Error(data?.error || "Görsel bağlantıdan alınamadı.");
-    error.status = response.status;
-    error.data = data;
-    throw error;
+    const data = await readResponseData(response);
+    throwResponseError(response, data, "Görsel bağlantıdan alınamadı.");
   }
   const blob = await response.blob();
   const mimeType = normalizeImageMime(
@@ -87,7 +82,11 @@ export async function fetchLocalAssetFile(assetUrl) {
     credentials: "include",
   });
   if (!response.ok) {
-    throw new Error("Mevcut görsel yüklenemedi.");
+    const data = await readResponseData(response);
+    const error = new Error("Mevcut görsel yüklenemedi.");
+    error.status = response.status;
+    error.data = data;
+    throw error;
   }
   const blob = await response.blob();
   const mimeType = normalizeImageMime(

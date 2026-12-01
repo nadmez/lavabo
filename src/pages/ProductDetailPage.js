@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import Breadcrumbs from "@/components/catalog/Breadcrumbs";
-import { termsMatch } from "@/components/catalog/FilterSidebar";
+import { termsMatch } from "@/data/catalog-query";
 import LoadingSkeleton from "@/components/catalog/LoadingSkeleton";
 import ProductCard from "@/components/catalog/ProductCard";
 import ProductGallery from "@/components/catalog/ProductGallery";

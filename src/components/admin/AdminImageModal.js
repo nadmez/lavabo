@@ -6,10 +6,16 @@ import {
   adminFetchImageFromUrl,
   fetchLocalAssetFile,
 } from "@/admin/api";
+import {
+  MAX_CROP_ZOOM,
+  clamp,
+  cropPosForZoom,
+  nextCropFromPointer,
+  resolveCropRect,
+} from "@/admin/image-crop";
 import { resolveAssetUrl } from "@/utils/image-url";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const MAX_CROP_ZOOM = 3;
 const CORNER_HANDLES = [
   { id: "nw", className: "-left-1.5 -top-1.5 cursor-nwse-resize" },
   { id: "ne", className: "-right-1.5 -top-1.5 cursor-nesw-resize" },
@@ -28,10 +34,6 @@ const ALLOWED_MIMES = new Set([
   "image/jpeg",
   "image/jpg",
 ]);
-
-function clamp(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
 
 function validateLocalFile(file) {
   const extMatch = /\.([a-z0-9]+)$/i.exec(file.name || "");
@@ -98,25 +100,6 @@ function getStageDimensions(stageEl, fallbackDims) {
   return {
     width: fallbackDims.width || 1,
     height: fallbackDims.height || 1,
-  };
-}
-
-function resolveCropRect(dims, targetZoom, pos) {
-  const { width, height } = dims;
-  if (width <= 0 || height <= 0) {
-    return { x: 0, y: 0, size: 0 };
-  }
-  const minDim = Math.min(width, height);
-  const safeZoom = clamp(Number(targetZoom) || 1, 1, MAX_CROP_ZOOM);
-  const size = minDim / safeZoom;
-  const defaultX = (width - size) / 2;
-  const defaultY = (height - size) / 2;
-  const rawX = pos ? pos.x : defaultX;
-  const rawY = pos ? pos.y : defaultY;
-  return {
-    x: clamp(rawX, 0, Math.max(0, width - size)),
-    y: clamp(rawY, 0, Math.max(0, height - size)),
-    size,
   };
 }
 
@@ -394,18 +377,7 @@ export default function AdminImageModal({
     const nextZoom = clamp(Number(event.target.value) || 1, 1, MAX_CROP_ZOOM);
     const dims = getSourceDimensions();
     if (dims.width > 0 && dims.height > 0) {
-      const prevRect = resolveCropRect(dims, zoom, cropPos);
-      const centerX = prevRect.x + prevRect.size / 2;
-      const centerY = prevRect.y + prevRect.size / 2;
-      const nextSize = Math.min(dims.width, dims.height) / nextZoom;
-      setCropPos({
-        x: clamp(centerX - nextSize / 2, 0, Math.max(0, dims.width - nextSize)),
-        y: clamp(
-          centerY - nextSize / 2,
-          0,
-          Math.max(0, dims.height - nextSize)
-        ),
-      });
+      setCropPos(cropPosForZoom(dims, zoom, cropPos, nextZoom));
     }
     setZoom(nextZoom);
   }
@@ -458,60 +430,21 @@ export default function AdminImageModal({
       return;
     }
 
-    const { width: sourceW, height: sourceH } = drag.sourceDims;
-    const { width: stageW, height: stageH } = drag.stageDims;
-    const dxSource = ((event.clientX - drag.startClientX) / stageW) * sourceW;
-    const dySource = ((event.clientY - drag.startClientY) / stageH) * sourceH;
-    const { x: x0, y: y0, size: s0 } = drag.startRect;
-
-    if (drag.mode === "resize" && drag.handle) {
-      const minDim = Math.min(sourceW, sourceH);
-      const minSize = minDim / MAX_CROP_ZOOM;
-      let nextSize = s0;
-      let nextX = x0;
-      let nextY = y0;
-
-      if (drag.handle === "se") {
-        const maxAllowed = Math.min(sourceW - x0, sourceH - y0, minDim);
-        nextSize = clamp(s0 + (dxSource + dySource) / 2, minSize, maxAllowed);
-        nextX = x0;
-        nextY = y0;
-      } else if (drag.handle === "nw") {
-        const anchorX = x0 + s0;
-        const anchorY = y0 + s0;
-        const maxAllowed = Math.min(anchorX, anchorY, minDim);
-        nextSize = clamp(s0 + (-dxSource - dySource) / 2, minSize, maxAllowed);
-        nextX = anchorX - nextSize;
-        nextY = anchorY - nextSize;
-      } else if (drag.handle === "ne") {
-        const anchorX = x0;
-        const anchorY = y0 + s0;
-        const maxAllowed = Math.min(sourceW - anchorX, anchorY, minDim);
-        nextSize = clamp(s0 + (dxSource - dySource) / 2, minSize, maxAllowed);
-        nextX = anchorX;
-        nextY = anchorY - nextSize;
-      } else if (drag.handle === "sw") {
-        const anchorX = x0 + s0;
-        const anchorY = y0;
-        const maxAllowed = Math.min(anchorX, sourceH - anchorY, minDim);
-        nextSize = clamp(s0 + (-dxSource + dySource) / 2, minSize, maxAllowed);
-        nextX = anchorX - nextSize;
-        nextY = anchorY;
-      }
-
-      const nextZoom = clamp(minDim / nextSize, 1, MAX_CROP_ZOOM);
-      setZoom(nextZoom);
-      setCropPos({
-        x: clamp(nextX, 0, Math.max(0, sourceW - nextSize)),
-        y: clamp(nextY, 0, Math.max(0, sourceH - nextSize)),
-      });
-      return;
-    }
-
-    setCropPos({
-      x: clamp(x0 + dxSource, 0, Math.max(0, sourceW - s0)),
-      y: clamp(y0 + dySource, 0, Math.max(0, sourceH - s0)),
+    const next = nextCropFromPointer({
+      mode: drag.mode,
+      handle: drag.handle,
+      sourceW: drag.sourceDims.width,
+      sourceH: drag.sourceDims.height,
+      stageW: drag.stageDims.width,
+      stageH: drag.stageDims.height,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      startClientX: drag.startClientX,
+      startClientY: drag.startClientY,
+      startRect: drag.startRect,
     });
+    if (next.zoom != null) setZoom(next.zoom);
+    setCropPos(next.pos);
   }
 
   function handleCropBoxPointerEnd(event) {
