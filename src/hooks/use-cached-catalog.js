@@ -1,31 +1,26 @@
 import { QueryClientContext } from "@tanstack/react-query";
-import { useContext, useEffect, useState } from "react";
-import { catalogQueryOptions } from "@/hooks/use-products";
+import { useContext } from "react";
+import { useCatalog } from "@/hooks/use-products";
 
-export function useCachedCatalog() {
-  const queryClient = useContext(QueryClientContext);
-  const [catalog, setCatalog] = useState(
-    () => queryClient?.getQueryData?.(["catalog"]) ?? null
-  );
+const emptyCatalogState = {
+  catalog: null,
+  isError: false,
+  error: null,
+  refetch() {},
+};
 
-  useEffect(() => {
-    if (!queryClient) return undefined;
+function CatalogQuery({ children }) {
+  const query = useCatalog();
+  return children({
+    catalog: query.data ?? null,
+    isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
+  });
+}
 
-    const publish = () => {
-      setCatalog(queryClient.getQueryData(["catalog"]) ?? null);
-    };
-
-    publish();
-    if (!queryClient.getQueryData(["catalog"])) {
-      queryClient.ensureQueryData(catalogQueryOptions()).catch(() => {});
-    }
-
-    return queryClient.getQueryCache().subscribe((event) => {
-      if (event?.query?.queryKey?.[0] === "catalog") {
-        publish();
-      }
-    });
-  }, [queryClient]);
-
-  return catalog;
+export function CatalogState({ children }) {
+  const client = useContext(QueryClientContext);
+  if (!client) return children(emptyCatalogState);
+  return <CatalogQuery>{children}</CatalogQuery>;
 }

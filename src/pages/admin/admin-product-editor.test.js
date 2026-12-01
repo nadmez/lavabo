@@ -355,6 +355,9 @@ describe("admin product editor page", () => {
     expect(
       await screen.findByTestId("admin-product-message")
     ).toHaveTextContent("Ürün kaydedildi.");
+    expect(screen.getByTestId("admin-product-toast")).toHaveTextContent(
+      "Ürün Başarıyla Kaydedildi"
+    );
     expect(screen.getByTestId("location-path")).toHaveTextContent(
       "/admin/urunler/102"
     );
@@ -388,6 +391,9 @@ describe("admin product editor page", () => {
       expect(screen.getByTestId("location-path")).toHaveTextContent(
         "/admin/urunler/999"
       )
+    );
+    expect(screen.getByTestId("admin-product-toast")).toHaveTextContent(
+      "Ürün Başarıyla Kaydedildi"
     );
     expect(screen.getByTestId("admin-product-name")).toHaveValue(
       "Yeni Deneme Ürün"

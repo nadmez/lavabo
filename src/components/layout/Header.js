@@ -1,16 +1,16 @@
 import { Fragment, useState } from "react";
 import { Link, NavLink } from "react-router";
 import { getNavigationTree } from "@/data/catalog-query";
+import CatalogLoadNotice from "@/components/layout/CatalogLoadNotice";
 import HeaderSearch from "@/components/layout/HeaderSearch";
 import MobileDrawer from "@/components/layout/MobileDrawer";
-import { useCachedCatalog } from "@/hooks/use-cached-catalog";
+import { CatalogState } from "@/hooks/use-cached-catalog";
 
 const menuLinkClass =
   "flex h-[42px] items-center whitespace-nowrap rounded-[5px] font-[Lato,Arial,Helvetica,sans-serif] text-[13px] leading-[18.2px] font-bold text-[#333] uppercase hover:text-black";
 
-export default function Header() {
+function HeaderContent({ catalog, isError, error, refetch }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const catalog = useCachedCatalog();
   const navCategories = catalog ? getNavigationTree(catalog) : [];
   const brandName = catalog?.siteSettings?.siteName || "";
 
@@ -46,6 +46,16 @@ export default function Header() {
           <HeaderSearch />
         </div>
       </div>
+
+      {isError ? (
+        <div className="px-4 pb-3">
+          <CatalogLoadNotice
+            testId="header-catalog-error"
+            error={error}
+            onRetry={refetch}
+          />
+        </div>
+      ) : null}
 
       <div
         data-testid="header-menu-row"
@@ -98,5 +108,20 @@ export default function Header() {
         brandName={brandName}
       />
     </header>
+  );
+}
+
+export default function Header() {
+  return (
+    <CatalogState>
+      {(state) => (
+        <HeaderContent
+          catalog={state.catalog}
+          isError={state.isError}
+          error={state.error}
+          refetch={state.refetch}
+        />
+      )}
+    </CatalogState>
   );
 }

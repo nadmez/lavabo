@@ -1,15 +1,19 @@
 import { useEffect } from "react";
 import { Link } from "react-router";
 import { getNavigationTree } from "@/data/catalog-query";
-import { useCachedCatalog } from "@/hooks/use-cached-catalog";
+import CatalogLoadNotice from "@/components/layout/CatalogLoadNotice";
+import { CatalogState } from "@/hooks/use-cached-catalog";
 
-export default function MobileDrawer({
+function MobileDrawerContent({
   isOpen = false,
   onClose,
   navCategories,
   brandName,
+  catalog,
+  isError,
+  error,
+  refetch,
 }) {
-  const catalog = useCachedCatalog();
   const categories =
     navCategories || (catalog ? getNavigationTree(catalog) : []);
   const brand = brandName || catalog?.siteSettings?.siteName || "";
@@ -64,7 +68,14 @@ export default function MobileDrawer({
         </div>
 
         <nav aria-label="Mobil navigasyon" className="mt-6">
-          <ul className="space-y-3">
+          {isError ? (
+            <CatalogLoadNotice
+              testId="drawer-catalog-error"
+              error={error}
+              onRetry={refetch}
+            />
+          ) : null}
+          <ul className="mt-3 space-y-3">
             <li>
               <Link
                 to="/"
@@ -104,5 +115,21 @@ export default function MobileDrawer({
         </nav>
       </div>
     </div>
+  );
+}
+
+export default function MobileDrawer(props) {
+  return (
+    <CatalogState>
+      {(state) => (
+        <MobileDrawerContent
+          {...props}
+          catalog={state.catalog}
+          isError={state.isError}
+          error={state.error}
+          refetch={state.refetch}
+        />
+      )}
+    </CatalogState>
   );
 }

@@ -106,6 +106,7 @@ export default function AdminProductForm({
   catalog,
   invalidate,
   onCreated,
+  onSaved,
 }) {
   const [currentId, setCurrentId] = useState(productId ?? null);
   const [form, setForm] = useState(() => {
@@ -303,6 +304,7 @@ export default function AdminProductForm({
           });
       await invalidate();
       setMessage("Ürün kaydedildi.");
+      onSaved?.();
       if (isNew) {
         const created = saved.products.find(
           (item) => item.slug === payload.slug

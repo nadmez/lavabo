@@ -3,7 +3,7 @@ import AdminAuthGate from "@/components/admin/AdminAuthGate";
 import AdminLayout from "@/components/admin/AdminLayout";
 import Layout from "@/components/layout/Layout";
 import { brandMetaProps, usePageMeta } from "@/hooks/use-page-meta";
-import { useCachedCatalog } from "@/hooks/use-cached-catalog";
+import { CatalogState } from "@/hooks/use-cached-catalog";
 import AdminAttributesPage from "@/pages/admin/AdminAttributesPage";
 import AdminCategoriesPage from "@/pages/admin/AdminCategoriesPage";
 import AdminDashboardPage from "@/pages/admin/AdminDashboardPage";
@@ -18,8 +18,7 @@ import ProductListingPage from "@/pages/ProductListingPage";
 import SearchResultsPage from "@/pages/SearchResultsPage";
 import "./styles/placeholder.scss";
 
-function NotFoundPage() {
-  const catalog = useCachedCatalog();
+function NotFoundContent({ catalog }) {
   usePageMeta({
     title: "Sayfa Bulunamadı",
     ...brandMetaProps(catalog),
@@ -43,6 +42,14 @@ function NotFoundPage() {
         </Link>
       </div>
     </section>
+  );
+}
+
+function NotFoundPage() {
+  return (
+    <CatalogState>
+      {(state) => <NotFoundContent catalog={state.catalog} />}
+    </CatalogState>
   );
 }
 

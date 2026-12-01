@@ -549,6 +549,43 @@ describe("Omitted e-commerce, WhatsApp, PDF catalogue, and legal links check", (
   });
 });
 
+describe("catalog load errors", () => {
+  it("shows the catalog error in the header, footer, search, and mobile drawer", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: "Server Error",
+    });
+
+    renderWithProviders(
+      <>
+        <Header />
+        <Footer />
+      </>
+    );
+
+    expect(await screen.findByTestId("header-catalog-error")).toHaveTextContent(
+      "Katalog verileri yüklenemedi"
+    );
+    expect(screen.getByTestId("footer-catalog-error")).toHaveTextContent(
+      "Katalog verileri yüklenemedi"
+    );
+
+    fireEvent.click(screen.getByTestId("header-search-trigger"));
+    fireEvent.change(screen.getByTestId("header-search-input"), {
+      target: { value: "avize" },
+    });
+    expect(screen.getByTestId("header-search-catalog-error")).toHaveTextContent(
+      "Katalog verileri yüklenemedi"
+    );
+
+    fireEvent.click(screen.getByTestId("mobile-menu-open"));
+    expect(screen.getByTestId("drawer-catalog-error")).toHaveTextContent(
+      "Katalog verileri yüklenemedi"
+    );
+  });
+});
+
 describe("Layout and App route table", () => {
   it("renders Layout with Header, main[data-testid='layout-main'], Outlet content, and Footer", () => {
     render(

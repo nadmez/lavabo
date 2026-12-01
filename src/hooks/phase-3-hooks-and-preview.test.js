@@ -700,7 +700,8 @@ describe("src/App.js temporary debug listing routes", () => {
       </QueryClientProvider>
     );
 
-    const alertEl = await screen.findByRole("alert");
-    expect(alertEl).toBeInTheDocument();
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.length).toBeGreaterThan(0);
+    expect(screen.getByTestId("catalog-error-state")).toBeInTheDocument();
   });
 });

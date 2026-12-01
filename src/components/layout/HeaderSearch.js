@@ -1,34 +1,19 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { QueryClientContext } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import CatalogLoadNotice from "@/components/layout/CatalogLoadNotice";
 import { queryProducts } from "@/data/catalog-query";
-import { catalogQueryOptions } from "@/hooks/use-products";
+import { CatalogState } from "@/hooks/use-cached-catalog";
 import { formatCatalogPriceRange } from "@/utils/format-price";
 import { handleImageError, resolveAssetUrl } from "@/utils/image-url";
 
-export default function HeaderSearch() {
+function HeaderSearchField({ catalog, isError, error, onRetry }) {
   const navigate = useNavigate();
-  const queryClient = useContext(QueryClientContext);
   const formRef = useRef(null);
   const inputRef = useRef(null);
 
   const [value, setValue] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [isFieldOpen, setIsFieldOpen] = useState(false);
-  const [, setCacheVersion] = useState(0);
-
-  useEffect(() => {
-    if (!queryClient) return undefined;
-    const cache = queryClient.getQueryCache();
-    return cache.subscribe((event) => {
-      if (
-        event?.type === "updated" &&
-        event?.query?.queryKey?.[0] === "catalog"
-      ) {
-        setCacheVersion((v) => v + 1);
-      }
-    });
-  }, [queryClient]);
 
   useEffect(() => {
     if (!isFieldOpen) return undefined;
@@ -63,14 +48,7 @@ export default function HeaderSearch() {
     };
   }, [isOpen, isFieldOpen]);
 
-  const ensureCatalogLoaded = () => {
-    if (queryClient && !queryClient.getQueryData(["catalog"])) {
-      queryClient.ensureQueryData(catalogQueryOptions()).catch(() => {});
-    }
-  };
-
   const trimmedQuery = value.trim();
-  const catalog = queryClient ? queryClient.getQueryData(["catalog"]) : null;
 
   const searchResult = useMemo(() => {
     if (!catalog || !trimmedQuery) {
@@ -91,7 +69,6 @@ export default function HeaderSearch() {
   const handleChange = (event) => {
     const nextValue = event.target.value;
     setValue(nextValue);
-    ensureCatalogLoaded();
     if (nextValue.trim().length > 0) {
       setIsOpen(true);
       setIsFieldOpen(true);
@@ -101,7 +78,6 @@ export default function HeaderSearch() {
   };
 
   const handleFocus = () => {
-    ensureCatalogLoaded();
     if (trimmedQuery.length > 0) {
       setIsOpen(true);
     }
@@ -119,7 +95,6 @@ export default function HeaderSearch() {
 
   const handleOpenField = () => {
     setIsFieldOpen(true);
-    ensureCatalogLoaded();
   };
 
   const handleSubmit = (event) => {
@@ -132,7 +107,8 @@ export default function HeaderSearch() {
     }
   };
 
-  const showDropdown = isOpen && trimmedQuery.length > 0 && Boolean(catalog);
+  const showDropdown =
+    isOpen && trimmedQuery.length > 0 && (Boolean(catalog) || isError);
 
   return (
     <form
@@ -202,7 +178,15 @@ export default function HeaderSearch() {
           aria-label="Canlı arama sonuçları"
           className="absolute top-full right-0 z-50 mt-2 w-80 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-xl sm:w-96"
         >
-          {matches.length > 0 ? (
+          {isError ? (
+            <div className="p-3">
+              <CatalogLoadNotice
+                testId="header-search-catalog-error"
+                error={error}
+                onRetry={onRetry}
+              />
+            </div>
+          ) : matches.length > 0 ? (
             <>
               <ul
                 data-testid="header-search-results-list"
@@ -264,5 +248,20 @@ export default function HeaderSearch() {
         </div>
       ) : null}
     </form>
+  );
+}
+
+export default function HeaderSearch() {
+  return (
+    <CatalogState>
+      {(state) => (
+        <HeaderSearchField
+          catalog={state.catalog}
+          isError={state.isError}
+          error={state.error}
+          onRetry={state.refetch}
+        />
+      )}
+    </CatalogState>
   );
 }

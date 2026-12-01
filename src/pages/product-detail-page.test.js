@@ -760,8 +760,10 @@ describe("ProductDetailPage integrated in App on /urun/:slug", () => {
       queryClient: errorClient,
     });
 
-    const alertEl = await screen.findByRole("alert");
-    const errorWrapper = screen.getByTestId("product-detail-placeholder");
+    const errorWrapper = await screen.findByTestId(
+      "product-detail-placeholder"
+    );
+    const alertEl = await within(errorWrapper).findByRole("alert");
     expect(errorWrapper).toContainElement(alertEl);
     expect(errorWrapper).toHaveTextContent("pablo-kare-plafonyer-led-avize");
     unmountError();

@@ -63,9 +63,10 @@ export function useProducts(params = {}) {
     queryKey: ["products", normalizedParams],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const indexedCatalog = await queryClient.ensureQueryData(
-        catalogQueryOptions()
-      );
+      const indexedCatalog = await queryClient.query({
+        ...catalogQueryOptions(),
+        staleTime: "static",
+      });
       return queryProducts(indexedCatalog, normalizedParams);
     },
   });

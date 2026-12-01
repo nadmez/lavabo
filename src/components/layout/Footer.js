@@ -1,9 +1,9 @@
 import { Link } from "react-router";
 import { getNavigationTree } from "@/data/catalog-query";
-import { useCachedCatalog } from "@/hooks/use-cached-catalog";
+import CatalogLoadNotice from "@/components/layout/CatalogLoadNotice";
+import { CatalogState } from "@/hooks/use-cached-catalog";
 
-export default function Footer() {
-  const catalog = useCachedCatalog();
+function FooterContent({ catalog, isError, error, refetch }) {
   const navCategories = catalog ? getNavigationTree(catalog) : [];
   const brandName = catalog?.siteSettings?.siteName || "";
   const tagline = catalog?.siteSettings?.tagline || "";
@@ -33,6 +33,15 @@ export default function Footer() {
           <h2 className="text-sm font-semibold tracking-wider text-white uppercase">
             Kategoriler
           </h2>
+          {isError ? (
+            <div className="mt-4">
+              <CatalogLoadNotice
+                testId="footer-catalog-error"
+                error={error}
+                onRetry={refetch}
+              />
+            </div>
+          ) : null}
           <ul className="mt-4 space-y-2 text-sm">
             {navCategories.map((category) => (
               <li key={category.slug}>
@@ -95,5 +104,20 @@ export default function Footer() {
         © {new Date().getFullYear()} {brandName}. Tüm hakları saklıdır.
       </div>
     </footer>
+  );
+}
+
+export default function Footer() {
+  return (
+    <CatalogState>
+      {(state) => (
+        <FooterContent
+          catalog={state.catalog}
+          isError={state.isError}
+          error={state.error}
+          refetch={state.refetch}
+        />
+      )}
+    </CatalogState>
   );
 }
