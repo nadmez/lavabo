@@ -30,6 +30,78 @@ export async function adminFetch(path, options = {}) {
   return data;
 }
 
+function extensionForMime(mime) {
+  if (mime === "image/png") return ".png";
+  if (mime === "image/jpeg") return ".jpg";
+  return ".webp";
+}
+
+export function normalizeImageMime(rawMime, fallbackPath = "") {
+  const cleaned = String(rawMime || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (cleaned === "image/jpg" || cleaned === "image/jpeg") return "image/jpeg";
+  if (cleaned === "image/png") return "image/png";
+  if (cleaned === "image/webp") return "image/webp";
+  if (/\.png(\?|#|$)/i.test(fallbackPath)) return "image/png";
+  if (/\.jpe?g(\?|#|$)/i.test(fallbackPath)) return "image/jpeg";
+  return "image/webp";
+}
+
+export async function adminFetchImageFromUrl(url) {
+  const response = await fetch("/api/admin/image-from-url", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { error: text };
+      }
+    }
+    const error = new Error(data?.error || "Görsel bağlantıdan alınamadı.");
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  const blob = await response.blob();
+  const mimeType = normalizeImageMime(
+    response.headers?.get?.("Content-Type") || blob.type,
+    url
+  );
+  const headerFilename = response.headers?.get?.("X-Image-Filename")?.trim();
+  const filename = headerFilename || `uzak-gorsel${extensionForMime(mimeType)}`;
+  return new File([blob], filename, { type: mimeType });
+}
+
+export async function fetchLocalAssetFile(assetUrl) {
+  const response = await fetch(assetUrl, {
+    method: "GET",
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error("Mevcut görsel yüklenemedi.");
+  }
+  const blob = await response.blob();
+  const mimeType = normalizeImageMime(
+    response.headers?.get?.("Content-Type") || blob.type,
+    assetUrl
+  );
+  const rawSegment =
+    assetUrl.split(/[?#]/)[0].split("/").filter(Boolean).pop() || "";
+  const filename = /\.(webp|png|jpe?g)$/i.test(rawSegment)
+    ? rawSegment
+    : `yerel-gorsel${extensionForMime(mimeType)}`;
+  return new File([blob], filename, { type: mimeType });
+}
+
 export async function invalidateStorefrontCatalog(queryClient) {
   await queryClient.invalidateQueries({ queryKey: ["admin-catalog"] });
   await queryClient.invalidateQueries({ queryKey: ["catalog"] });

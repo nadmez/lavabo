@@ -4,7 +4,7 @@ import {
   Bold,
   Eye,
   Heading2,
-  Link2,
+  ImagePlus,
   List,
   ListPlus,
   Pencil,
@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { adminFetch } from "@/admin/api";
+import AdminImageModal from "@/components/admin/AdminImageModal";
 import CategoryCheckboxList from "@/components/admin/CategoryCheckboxList";
 import { generateVariantRows } from "@/admin/variants";
 import { toKebabSlug } from "@/utils/slugify";
@@ -32,7 +33,6 @@ function emptyState() {
     inStock: true,
     categoryIds: [],
     images: [],
-    imageUrl: "",
     highlights: [""],
     descriptionHtml: "",
     showPreview: false,
@@ -79,7 +79,6 @@ export default function AdminProductForm({
   productId,
   catalog,
   invalidate,
-  onClose,
   onCreated,
 }) {
   const [currentId, setCurrentId] = useState(productId ?? null);
@@ -103,6 +102,7 @@ export default function AdminProductForm({
   });
   const [slugTouched, setSlugTouched] = useState(productId != null);
   const [message, setMessage] = useState("");
+  const [imageModal, setImageModal] = useState(null);
   const descriptionRef = useRef(null);
   const isNew = currentId === null;
   const lastProductIdRef = useRef(productId ?? null);
@@ -132,6 +132,7 @@ export default function AdminProductForm({
         setSlugTouched(true);
       }
     }
+    setImageModal(null);
     setMessage("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId]);
@@ -172,22 +173,18 @@ export default function AdminProductForm({
     });
   }
 
-  async function uploadImage(event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const body = new FormData();
-    body.append("file", file);
-    body.append("productSlug", form.slug || toKebabSlug(form.name) || "urun");
-    try {
-      const result = await adminFetch("/api/admin/upload", {
-        method: "POST",
-        body,
-      });
-      patch({ images: [...form.images, result.path] });
-    } catch (err) {
-      setMessage(err.message);
-    }
+  function handleImageSaved(savedPath) {
+    const editIndex = imageModal?.mode === "edit" ? imageModal.index : null;
+    setForm((current) => ({
+      ...current,
+      images:
+        typeof editIndex === "number"
+          ? current.images.map((item, idx) =>
+              idx === editIndex ? savedPath : item
+            )
+          : [...current.images, savedPath],
+    }));
+    setImageModal(null);
   }
 
   async function createTerm(event) {
@@ -299,6 +296,8 @@ export default function AdminProductForm({
   if (productId != null && !product && currentId === productId)
     return <p>Ürün bulunamadı.</p>;
 
+  const productSlug = toKebabSlug(form.slug || form.name);
+
   return (
     <form
       data-testid="admin-product-form"
@@ -407,18 +406,29 @@ export default function AdminProductForm({
                   alt=""
                   className="h-28 w-28 rounded-md border border-stone-200 object-cover"
                 />
-                <div className="absolute inset-0 flex items-center justify-center rounded-md bg-stone-950/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                <div
+                  onClick={() => {
+                    if (!productSlug) return;
+                    setImageModal({
+                      mode: "edit",
+                      index,
+                      initialImage: image,
+                    });
+                  }}
+                  className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-md bg-stone-950/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                >
                   <button
                     type="button"
                     aria-label="Sil"
-                    onClick={() =>
+                    onClick={(event) => {
+                      event.stopPropagation();
                       patch({
                         images: form.images.filter(
                           (_, imageIndex) => imageIndex !== index
                         ),
-                      })
-                    }
-                    className="text-white"
+                      });
+                    }}
+                    className="rounded-full p-1.5 text-white transition-colors hover:bg-white/20"
                   >
                     <Trash2 className="h-5 w-5" />
                   </button>
@@ -456,35 +466,33 @@ export default function AdminProductForm({
             </div>
           ))}
         </div>
-        <input
-          data-testid="admin-product-upload"
-          type="file"
-          accept="image/*"
-          onChange={uploadImage}
-        />
-        <div className="flex gap-2">
-          <input
-            data-testid="admin-product-image-url"
-            value={form.imageUrl}
-            onChange={(event) => patch({ imageUrl: event.target.value })}
-            placeholder="https://picsum.photos/seed/ornek/800/800"
-            className="flex-1 rounded-md border border-stone-300 px-3 py-2 text-sm"
-          />
+        <div className="space-y-1.5">
           <button
             type="button"
-            onClick={() => {
-              if (!form.imageUrl.trim()) return;
-              patch({
-                images: [...form.images, form.imageUrl.trim()],
-                imageUrl: "",
-              });
-            }}
-            className="inline-flex items-center gap-2 rounded-md border border-stone-300 px-3 py-2 text-sm"
+            data-testid="admin-product-add-image"
+            disabled={!productSlug}
+            onClick={() =>
+              setImageModal({ mode: "add", index: null, initialImage: null })
+            }
+            className="inline-flex items-center gap-2 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-800 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Link2 className="h-4 w-4" />
-            URL ekle
+            <ImagePlus className="h-4 w-4" />
+            Görsel ekle
           </button>
+          {!productSlug ? (
+            <p className="text-xs text-stone-500">
+              Görsel eklemek için önce ürün adı veya kısa ad girin.
+            </p>
+          ) : null}
         </div>
+        <AdminImageModal
+          open={imageModal !== null}
+          mode={imageModal?.mode || "add"}
+          initialImage={imageModal?.initialImage ?? null}
+          productSlug={productSlug}
+          onClose={() => setImageModal(null)}
+          onSaved={handleImageSaved}
+        />
       </section>
       <section className="space-y-2">
         <h2 className="text-sm font-medium">Öne çıkanlar</h2>

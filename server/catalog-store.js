@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createSampleCatalog } from "../src/data/sample-catalog.js";
@@ -18,14 +19,36 @@ import {
 } from "../src/data/catalog-validation.js";
 import { toKebabSlug } from "../src/utils/slugify.js";
 
-const MIME_EXTENSIONS = {
-  "image/jpeg": ".jpg",
-  "image/jpg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-  "image/gif": ".gif",
-  "image/avif": ".avif",
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+const NORMALIZED_IMAGE_MIMES = {
+  "image/jpeg": "image/jpeg",
+  "image/jpg": "image/jpeg",
+  "image/png": "image/png",
+  "image/webp": "image/webp",
 };
+
+export function resolveImageFormat(mime, originalName = "") {
+  const normalizedMime =
+    NORMALIZED_IMAGE_MIMES[
+      String(mime || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase()
+    ];
+  if (!normalizedMime) return null;
+  if (normalizedMime === "image/webp") {
+    return { mime: "image/webp", extension: ".webp" };
+  }
+  if (normalizedMime === "image/png") {
+    return { mime: "image/png", extension: ".png" };
+  }
+  const isJpegExt = /\.jpeg$/i.test(String(originalName || "").trim());
+  return {
+    mime: "image/jpeg",
+    extension: isJpegExt ? ".jpeg" : ".jpg",
+  };
+}
 
 let writeQueue = Promise.resolve();
 
@@ -117,14 +140,14 @@ export function saveUploadedImage({
   mime,
   buffer,
 }) {
-  const extension = MIME_EXTENSIONS[String(mime || "").toLowerCase()];
-  if (!extension) {
+  const format = resolveImageFormat(mime, originalName);
+  if (!format) {
     throw httpError("Desteklenmeyen dosya türü.");
   }
   if (!buffer || buffer.length === 0) {
     throw httpError("Dosya boş.");
   }
-  if (buffer.length > 10 * 1024 * 1024) {
+  if (buffer.length > MAX_IMAGE_BYTES) {
     throw httpError("Dosya 10 MB sınırını aşıyor.");
   }
   const slug = toKebabSlug(productSlug);
@@ -133,14 +156,16 @@ export function saveUploadedImage({
   }
   const directory = path.join(assetsDir, slug);
   fs.mkdirSync(directory, { recursive: true });
-  const stem =
-    toKebabSlug(path.parse(originalName || "gorsel").name) || "gorsel";
-  let filename = `${stem}${extension}`;
-  let suffix = 2;
-  while (fs.existsSync(path.join(directory, filename))) {
-    filename = `${stem}-${suffix}${extension}`;
-    suffix += 1;
-  }
+  const rawBase =
+    String(originalName || "")
+      .split(/[\\/]/)
+      .pop() || "";
+  const stem = toKebabSlug(path.posix.parse(rawBase).name) || "gorsel";
+  let filename = "";
+  do {
+    const suffix = crypto.randomBytes(4).toString("hex");
+    filename = `${stem}-${suffix}${format.extension}`;
+  } while (fs.existsSync(path.join(directory, filename)));
   fs.writeFileSync(path.join(directory, filename), buffer);
   return `${slug}/${filename}`;
 }

@@ -4,7 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCatalogMiddleware } from "../../server/catalog-middleware.js";
-import { ensureCatalogFile, readCatalog } from "../../server/catalog-store.js";
+import {
+  ensureCatalogFile,
+  readCatalog,
+  saveUploadedImage,
+} from "../../server/catalog-store.js";
 import { createEmptyCatalog } from "@/data/catalog-validation";
 
 function listen(middleware) {
@@ -13,6 +17,17 @@ function listen(middleware) {
       res.statusCode = 404;
       res.end("missing");
     });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+}
+
+function listenFixture(handler) {
+  const server = http.createServer((req, res) => {
+    req.on("error", () => {});
+    res.on("error", () => {});
+    handler(req, res);
   });
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => resolve(server));
@@ -43,16 +58,87 @@ async function request(
   return { response, json };
 }
 
+async function loginAsAdmin(baseUrl) {
+  const login = await request(baseUrl, "/api/admin/login", {
+    method: "POST",
+    body: { password: "test-pass" },
+  });
+  return login.response.headers.get("set-cookie");
+}
+
+async function uploadMultipart(
+  baseUrl,
+  { cookie, productSlug, filename, contentType, content }
+) {
+  const boundary = "----lavaboBoundary";
+  const chunks = [];
+  if (productSlug !== undefined) {
+    chunks.push(
+      Buffer.from(
+        [
+          `--${boundary}`,
+          'Content-Disposition: form-data; name="productSlug"',
+          "",
+          productSlug,
+          "",
+        ].join("\r\n"),
+        "utf8"
+      )
+    );
+  }
+  const fileBytes = Buffer.isBuffer(content)
+    ? content
+    : Buffer.from(content, "utf8");
+  chunks.push(
+    Buffer.from(
+      [
+        `--${boundary}`,
+        `Content-Disposition: form-data; name="file"; filename="${filename}"`,
+        `Content-Type: ${contentType}`,
+        "",
+        "",
+      ].join("\r\n"),
+      "utf8"
+    ),
+    fileBytes,
+    Buffer.from(`\r\n--${boundary}--\r\n`, "utf8")
+  );
+  const response = await fetch(`${baseUrl}/api/admin/upload`, {
+    method: "POST",
+    headers: {
+      "Content-Type": `multipart/form-data; boundary=${boundary}`,
+      ...(cookie ? { cookie } : {}),
+    },
+    body: Buffer.concat(chunks),
+  });
+  const json = await response.json();
+  return { response, json };
+}
+
+async function expectSaveError(fn, expectedMessage, expectedStatus = 400) {
+  let caught = null;
+  try {
+    await fn();
+  } catch (error) {
+    caught = error;
+  }
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught.message).toBe(expectedMessage);
+  expect(caught.status).toBe(expectedStatus);
+}
+
 describe("catalog server", () => {
   let directory;
   let catalogPath;
   let assetsDir;
   let server;
   let baseUrl;
+  let fixtureServers;
   const originalPassword = process.env.ADMIN_PASSWORD;
   const originalSecret = process.env.ADMIN_SESSION_SECRET;
 
   beforeEach(async () => {
+    fixtureServers = [];
     directory = fs.mkdtempSync(path.join(os.tmpdir(), "lavabo-catalog-"));
     catalogPath = path.join(directory, "catalog.json");
     assetsDir = path.join(directory, "assets");
@@ -73,6 +159,9 @@ describe("catalog server", () => {
   afterEach(async () => {
     process.env.ADMIN_PASSWORD = originalPassword;
     process.env.ADMIN_SESSION_SECRET = originalSecret;
+    for (const fixtureServer of fixtureServers) {
+      await new Promise((resolve) => fixtureServer.close(() => resolve()));
+    }
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(directory, { recursive: true, force: true });
   });
@@ -191,9 +280,626 @@ describe("catalog server", () => {
     });
     const json = await response.json();
     expect(response.status).toBe(200);
-    expect(json.path).toBe("ornek-urun/ana-gorsel.png");
+    expect(json.path).toMatch(/^ornek-urun\/ana-gorsel-[a-z0-9]+\.png$/);
     expect(fs.readFileSync(path.join(assetsDir, json.path), "utf8")).toBe(
       "png-bytes"
     );
+  });
+
+  it("accepts webp, png, jpg, and jpeg uploads with unique collision-proof filenames", async () => {
+    const cookie = await loginAsAdmin(baseUrl);
+
+    const webpSaved = await saveUploadedImage({
+      assetsDir,
+      productSlug: "Banyo Dolabı",
+      originalName: "Kapak Görsel.webp",
+      mime: "image/webp",
+      buffer: Buffer.from("webp-direct"),
+    });
+    expect(webpSaved).toMatch(/^banyo-dolabi\/kapak-gorsel-[a-z0-9]+\.webp$/);
+    expect(fs.readFileSync(path.join(assetsDir, webpSaved), "utf8")).toBe(
+      "webp-direct"
+    );
+
+    const pngSaved = await saveUploadedImage({
+      assetsDir,
+      productSlug: "banyo-dolabi",
+      originalName: "Detay.PNG",
+      mime: "image/png",
+      buffer: Buffer.from("png-direct"),
+    });
+    expect(pngSaved).toMatch(/^banyo-dolabi\/detay-[a-z0-9]+\.png$/);
+    expect(fs.readFileSync(path.join(assetsDir, pngSaved), "utf8")).toBe(
+      "png-direct"
+    );
+
+    const jpgFromJpegMime = await saveUploadedImage({
+      assetsDir,
+      productSlug: "banyo-dolabi",
+      originalName: "vitrin.jpg",
+      mime: "image/jpeg",
+      buffer: Buffer.from("jpg-direct"),
+    });
+    expect(jpgFromJpegMime).toMatch(/^banyo-dolabi\/vitrin-[a-z0-9]+\.jpg$/);
+
+    const jpegUpperFromJpegMime = await saveUploadedImage({
+      assetsDir,
+      productSlug: "banyo-dolabi",
+      originalName: "vitrin.JPEG",
+      mime: "image/jpeg",
+      buffer: Buffer.from("jpeg-upper-direct"),
+    });
+    expect(jpegUpperFromJpegMime).toMatch(
+      /^banyo-dolabi\/vitrin-[a-z0-9]+\.jpeg$/
+    );
+
+    const jpegFromJpgMime = await saveUploadedImage({
+      assetsDir,
+      productSlug: "banyo-dolabi",
+      originalName: "sahne.jpeg",
+      mime: "image/jpg",
+      buffer: Buffer.from("jpeg-lower-direct"),
+    });
+    expect(jpegFromJpgMime).toMatch(/^banyo-dolabi\/sahne-[a-z0-9]+\.jpeg$/);
+
+    const jpgDefaultFromJpgMime = await saveUploadedImage({
+      assetsDir,
+      productSlug: "banyo-dolabi",
+      originalName: "sahne",
+      mime: "image/jpg",
+      buffer: Buffer.from("jpg-noext-direct"),
+    });
+    expect(jpgDefaultFromJpgMime).toMatch(
+      /^banyo-dolabi\/sahne-[a-z0-9]+\.jpg$/
+    );
+
+    const firstWebp = await uploadMultipart(baseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "ayni-gorsel.webp",
+      contentType: "image/webp",
+      content: "birinci-webp",
+    });
+    const secondWebp = await uploadMultipart(baseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "ayni-gorsel.webp",
+      contentType: "image/webp",
+      content: "ikinci-webp",
+    });
+    expect(firstWebp.response.status).toBe(200);
+    expect(secondWebp.response.status).toBe(200);
+    expect(firstWebp.json.path).toMatch(
+      /^ornek-urun\/ayni-gorsel-[a-z0-9]+\.webp$/
+    );
+    expect(secondWebp.json.path).toMatch(
+      /^ornek-urun\/ayni-gorsel-[a-z0-9]+\.webp$/
+    );
+    expect(firstWebp.json.path).not.toBe(secondWebp.json.path);
+    expect(
+      fs.readFileSync(path.join(assetsDir, firstWebp.json.path), "utf8")
+    ).toBe("birinci-webp");
+    expect(
+      fs.readFileSync(path.join(assetsDir, secondWebp.json.path), "utf8")
+    ).toBe("ikinci-webp");
+
+    const jpegHttp = await uploadMultipart(baseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "Galeri.JPEG",
+      contentType: "image/jpeg",
+      content: "jpeg-http-bytes",
+    });
+    expect(jpegHttp.response.status).toBe(200);
+    expect(jpegHttp.json.path).toMatch(/^ornek-urun\/galeri-[a-z0-9]+\.jpeg$/);
+    expect(
+      fs.readFileSync(path.join(assetsDir, jpegHttp.json.path), "utf8")
+    ).toBe("jpeg-http-bytes");
+
+    const jpgHttp = await uploadMultipart(baseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "Galeri.jpg",
+      contentType: "image/jpg",
+      content: "jpg-http-bytes",
+    });
+    expect(jpgHttp.response.status).toBe(200);
+    expect(jpgHttp.json.path).toMatch(/^ornek-urun\/galeri-[a-z0-9]+\.jpg$/);
+    expect(
+      fs.readFileSync(path.join(assetsDir, jpgHttp.json.path), "utf8")
+    ).toBe("jpg-http-bytes");
+  });
+
+  it("derives the saved extension from the validated MIME type when originalName has a disallowed extension", async () => {
+    const cookie = await loginAsAdmin(baseUrl);
+
+    const pngFromGifName = await saveUploadedImage({
+      assetsDir,
+      productSlug: "ornek-urun",
+      originalName: "anim.gif",
+      mime: "image/png",
+      buffer: Buffer.from("png-from-gif-name"),
+    });
+    expect(pngFromGifName).toMatch(/^ornek-urun\/anim-[a-z0-9]+\.png$/);
+
+    const webpFromSvgName = await uploadMultipart(baseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "vektor.svg",
+      contentType: "image/webp",
+      content: "webp-from-svg-name",
+    });
+    expect(webpFromSvgName.response.status).toBe(200);
+    expect(webpFromSvgName.json.path).toMatch(
+      /^ornek-urun\/vektor-[a-z0-9]+\.webp$/
+    );
+
+    const jpgFromPdfName = await uploadMultipart(baseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "katalog.pdf",
+      contentType: "image/jpeg",
+      content: "jpg-from-pdf-name",
+    });
+    expect(jpgFromPdfName.response.status).toBe(200);
+    expect(jpgFromPdfName.json.path).toMatch(
+      /^ornek-urun\/katalog-[a-z0-9]+\.jpg$/
+    );
+
+    const writtenFiles = fs.readdirSync(path.join(assetsDir, "ornek-urun"));
+    expect(
+      writtenFiles.every((name) => /\.(webp|png|jpg|jpeg)$/.test(name))
+    ).toBe(true);
+  });
+
+  it("rejects unsupported MIME types on saveUploadedImage and POST /api/admin/upload without writing files", async () => {
+    const cookie = await loginAsAdmin(baseUrl);
+    const disallowedMimes = [
+      ["image/gif", "anim.gif"],
+      ["image/avif", "modern.avif"],
+      ["image/svg+xml", "ikon.svg"],
+      ["application/pdf", "belge.pdf"],
+    ];
+
+    for (const [mime, filename] of disallowedMimes) {
+      await expectSaveError(
+        () =>
+          saveUploadedImage({
+            assetsDir,
+            productSlug: "ornek-urun",
+            originalName: filename,
+            mime,
+            buffer: Buffer.from("disallowed-bytes"),
+          }),
+        "Desteklenmeyen dosya türü."
+      );
+
+      const uploaded = await uploadMultipart(baseUrl, {
+        cookie,
+        productSlug: "ornek-urun",
+        filename,
+        contentType: mime,
+        content: "disallowed-bytes",
+      });
+      expect(uploaded.response.status).toBe(400);
+      expect(uploaded.json).toEqual({ error: "Desteklenmeyen dosya türü." });
+    }
+
+    expect(fs.readdirSync(assetsDir)).toEqual([]);
+  });
+
+  it("validates authentication, empty buffers, >10 MB buffers, and invalid product slugs on upload", async () => {
+    const unauthenticated = await uploadMultipart(baseUrl, {
+      productSlug: "ornek-urun",
+      filename: "gorsel.png",
+      contentType: "image/png",
+      content: "png-bytes",
+    });
+    expect(unauthenticated.response.status).toBe(401);
+    expect(unauthenticated.json).toEqual({
+      error: "Oturum açmanız gerekiyor.",
+    });
+
+    const invalidCookie = await uploadMultipart(baseUrl, {
+      cookie: "lavabo_admin_session=invalid-token",
+      productSlug: "ornek-urun",
+      filename: "gorsel.png",
+      contentType: "image/png",
+      content: "png-bytes",
+    });
+    expect(invalidCookie.response.status).toBe(401);
+    expect(invalidCookie.json).toEqual({
+      error: "Oturum açmanız gerekiyor.",
+    });
+
+    const cookie = await loginAsAdmin(baseUrl);
+
+    await expectSaveError(
+      () =>
+        saveUploadedImage({
+          assetsDir,
+          productSlug: "ornek-urun",
+          originalName: "bos.png",
+          mime: "image/png",
+          buffer: Buffer.alloc(0),
+        }),
+      "Dosya boş."
+    );
+    const emptyUpload = await uploadMultipart(baseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "bos.png",
+      contentType: "image/png",
+      content: Buffer.alloc(0),
+    });
+    expect(emptyUpload.response.status).toBe(400);
+    expect(emptyUpload.json).toEqual({ error: "Dosya boş." });
+
+    const oversizedBuffer = Buffer.alloc(10 * 1024 * 1024 + 1, 0x61);
+    await expectSaveError(
+      () =>
+        saveUploadedImage({
+          assetsDir,
+          productSlug: "ornek-urun",
+          originalName: "buyuk.webp",
+          mime: "image/webp",
+          buffer: oversizedBuffer,
+        }),
+      "Dosya 10 MB sınırını aşıyor."
+    );
+    const oversizedUpload = await uploadMultipart(baseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "buyuk.webp",
+      contentType: "image/webp",
+      content: oversizedBuffer,
+    });
+    expect(oversizedUpload.response.status).toBe(400);
+    expect(oversizedUpload.json).toEqual({
+      error: "Dosya 10 MB sınırını aşıyor.",
+    });
+
+    for (const badSlug of ["", "   ", "---!!!"]) {
+      await expectSaveError(
+        () =>
+          saveUploadedImage({
+            assetsDir,
+            productSlug: badSlug,
+            originalName: "gorsel.png",
+            mime: "image/png",
+            buffer: Buffer.from("png-bytes"),
+          }),
+        "Geçersiz ürün klasörü."
+      );
+      const invalidSlugUpload = await uploadMultipart(baseUrl, {
+        cookie,
+        productSlug: badSlug,
+        filename: "gorsel.png",
+        contentType: "image/png",
+        content: "png-bytes",
+      });
+      expect(invalidSlugUpload.response.status).toBe(400);
+      expect(invalidSlugUpload.json).toEqual({
+        error: "Geçersiz ürün klasörü.",
+      });
+    }
+
+    expect(fs.readdirSync(assetsDir)).toEqual([]);
+  });
+
+  it("proxies remote images via POST /api/admin/image-from-url with normalized MIME type and X-Image-Filename", async () => {
+    const jpegBytes = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9,
+    ]);
+    const webpBytes = Buffer.from("RIFF\x10\x00\x00\x00WEBPVP8 ", "binary");
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+
+    const remoteServer = await listenFixture((req, res) => {
+      const url = new URL(req.url || "/", "http://127.0.0.1");
+      if (url.pathname === "/seed/ornek/800/800") {
+        res.writeHead(200, { "Content-Type": "image/jpeg; charset=binary" });
+        res.end(jpegBytes);
+        return;
+      }
+      if (url.pathname === "/") {
+        res.writeHead(200, { "Content-Type": "image/webp" });
+        res.end(webpBytes);
+        return;
+      }
+      if (url.pathname === "/galeri/Urun_Foto.jpg") {
+        res.writeHead(200, { "Content-Type": "IMAGE/JPG; quality=90" });
+        res.end(jpegBytes);
+        return;
+      }
+      if (url.pathname === "/gorseller/teknik-cizim.PNG") {
+        res.writeHead(200, { "Content-Type": "image/png; charset=utf-8" });
+        res.end(pngBytes);
+        return;
+      }
+      if (url.pathname === "/gorseller/yanlis-uzanti.gif") {
+        res.writeHead(200, { "Content-Type": "image/webp" });
+        res.end(webpBytes);
+        return;
+      }
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      res.end("missing");
+    });
+    fixtureServers.push(remoteServer);
+    const remoteOrigin = `http://127.0.0.1:${remoteServer.address().port}`;
+
+    const unauth = await request(baseUrl, "/api/admin/image-from-url", {
+      method: "POST",
+      body: { url: `${remoteOrigin}/seed/ornek/800/800` },
+    });
+    expect(unauth.response.status).toBe(401);
+    expect(unauth.json).toEqual({ error: "Oturum açmanız gerekiyor." });
+
+    const badCookie = await request(baseUrl, "/api/admin/image-from-url", {
+      method: "POST",
+      cookie: "lavabo_admin_session=forged",
+      body: { url: `${remoteOrigin}/seed/ornek/800/800` },
+    });
+    expect(badCookie.response.status).toBe(401);
+    expect(badCookie.json).toEqual({ error: "Oturum açmanız gerekiyor." });
+
+    const cookie = await loginAsAdmin(baseUrl);
+
+    const extensionlessRes = await fetch(
+      `${baseUrl}/api/admin/image-from-url`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie,
+        },
+        body: JSON.stringify({ url: `${remoteOrigin}/seed/ornek/800/800` }),
+      }
+    );
+    expect(extensionlessRes.status).toBe(200);
+    expect(extensionlessRes.headers.get("content-type")).toBe("image/jpeg");
+    expect(extensionlessRes.headers.get("x-image-filename")).toBe("800.jpg");
+    expect(Buffer.from(await extensionlessRes.arrayBuffer())).toEqual(
+      jpegBytes
+    );
+
+    const rootWebpRes = await fetch(`${baseUrl}/api/admin/image-from-url`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie,
+      },
+      body: JSON.stringify({ url: `${remoteOrigin}/` }),
+    });
+    expect(rootWebpRes.status).toBe(200);
+    expect(rootWebpRes.headers.get("content-type")).toBe("image/webp");
+    expect(rootWebpRes.headers.get("x-image-filename")).toBe("gorsel.webp");
+    expect(Buffer.from(await rootWebpRes.arrayBuffer())).toEqual(webpBytes);
+
+    const jpgNormalizedRes = await fetch(
+      `${baseUrl}/api/admin/image-from-url`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie,
+        },
+        body: JSON.stringify({
+          url: `${remoteOrigin}/galeri/Urun_Foto.jpg?size=large`,
+        }),
+      }
+    );
+    expect(jpgNormalizedRes.status).toBe(200);
+    expect(jpgNormalizedRes.headers.get("content-type")).toBe("image/jpeg");
+    expect(jpgNormalizedRes.headers.get("x-image-filename")).toBe(
+      "urun-foto.jpg"
+    );
+    expect(Buffer.from(await jpgNormalizedRes.arrayBuffer())).toEqual(
+      jpegBytes
+    );
+
+    const pngRes = await fetch(`${baseUrl}/api/admin/image-from-url`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie,
+      },
+      body: JSON.stringify({
+        url: `${remoteOrigin}/gorseller/teknik-cizim.PNG`,
+      }),
+    });
+    expect(pngRes.status).toBe(200);
+    expect(pngRes.headers.get("content-type")).toBe("image/png");
+    expect(pngRes.headers.get("x-image-filename")).toBe("teknik-cizim.png");
+    expect(Buffer.from(await pngRes.arrayBuffer())).toEqual(pngBytes);
+
+    const mismatchedExtRes = await fetch(
+      `${baseUrl}/api/admin/image-from-url`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie,
+        },
+        body: JSON.stringify({
+          url: `${remoteOrigin}/gorseller/yanlis-uzanti.gif`,
+        }),
+      }
+    );
+    expect(mismatchedExtRes.status).toBe(200);
+    expect(mismatchedExtRes.headers.get("content-type")).toBe("image/webp");
+    expect(mismatchedExtRes.headers.get("x-image-filename")).toBe(
+      "yanlis-uzanti.webp"
+    );
+    expect(Buffer.from(await mismatchedExtRes.arrayBuffer())).toEqual(
+      webpBytes
+    );
+  });
+
+  it("rejects invalid URLs, upstream failures, disallowed remote MIME types, empty bodies, and >10 MB remote responses", async () => {
+    let remoteHits = 0;
+    const oversizedRemoteBuffer = Buffer.alloc(10 * 1024 * 1024 + 1, 0x62);
+
+    const remoteServer = await listenFixture((req, res) => {
+      remoteHits += 1;
+      const url = new URL(req.url || "/", "http://127.0.0.1");
+      if (url.pathname === "/not-found") {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        res.end("not found");
+        return;
+      }
+      if (url.pathname === "/server-error") {
+        res.writeHead(500, { "Content-Type": "text/plain" });
+        res.end("boom");
+        return;
+      }
+      if (url.pathname === "/drop") {
+        req.socket.destroy();
+        return;
+      }
+      if (url.pathname === "/anim.gif") {
+        res.writeHead(200, { "Content-Type": "image/gif" });
+        res.end(Buffer.from("GIF89a"));
+        return;
+      }
+      if (url.pathname === "/ikon.svg") {
+        res.writeHead(200, { "Content-Type": "image/svg+xml" });
+        res.end("<svg></svg>");
+        return;
+      }
+      if (url.pathname === "/sayfa") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end("<html></html>");
+        return;
+      }
+      if (url.pathname === "/empty.png") {
+        res.writeHead(200, { "Content-Type": "image/png" });
+        res.end();
+        return;
+      }
+      if (url.pathname === "/oversized-length.webp") {
+        res.writeHead(200, {
+          "Content-Type": "image/webp",
+          "Content-Length": oversizedRemoteBuffer.length,
+        });
+        res.end(oversizedRemoteBuffer);
+        return;
+      }
+      if (url.pathname === "/oversized-stream.png") {
+        res.writeHead(200, { "Content-Type": "image/png" });
+        const chunk = Buffer.alloc(1024 * 1024, 0x63);
+        let sent = 0;
+        const writeMore = () => {
+          while (sent <= 10 * 1024 * 1024 && !res.destroyed) {
+            sent += chunk.length;
+            if (!res.write(chunk)) {
+              res.once("drain", writeMore);
+              return;
+            }
+          }
+          if (!res.destroyed) {
+            res.end();
+          }
+        };
+        writeMore();
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    fixtureServers.push(remoteServer);
+    const remoteOrigin = `http://127.0.0.1:${remoteServer.address().port}`;
+
+    const cookie = await loginAsAdmin(baseUrl);
+
+    const invalidBodies = [
+      {},
+      { url: "" },
+      { url: "   " },
+      { url: "not-a-url" },
+      { url: "file:///etc/passwd" },
+      { url: "data:image/png;base64,iVBORw0KGgo=" },
+    ];
+    for (const body of invalidBodies) {
+      const result = await request(baseUrl, "/api/admin/image-from-url", {
+        method: "POST",
+        cookie,
+        body,
+      });
+      expect(result.response.status).toBe(400);
+      expect(typeof result.json?.error).toBe("string");
+      expect(result.json.error.trim().length).toBeGreaterThan(0);
+      expect(result.json.error).not.toMatch(
+        /^(invalid url|fetch failed|bad request|not found)$/i
+      );
+    }
+    expect(remoteHits).toBe(0);
+
+    for (const failingUrl of [
+      `${remoteOrigin}/not-found`,
+      `${remoteOrigin}/server-error`,
+      `${remoteOrigin}/drop`,
+    ]) {
+      const failed = await request(baseUrl, "/api/admin/image-from-url", {
+        method: "POST",
+        cookie,
+        body: { url: failingUrl },
+      });
+      expect([400, 502]).toContain(failed.response.status);
+      expect(typeof failed.json?.error).toBe("string");
+      expect(failed.json.error.trim().length).toBeGreaterThan(0);
+      expect(failed.json.error).not.toMatch(
+        /^(fetch failed|bad request|internal server error|not found)$/i
+      );
+    }
+
+    for (const disallowedPath of ["/anim.gif", "/ikon.svg", "/sayfa"]) {
+      const disallowed = await request(baseUrl, "/api/admin/image-from-url", {
+        method: "POST",
+        cookie,
+        body: { url: `${remoteOrigin}${disallowedPath}` },
+      });
+      expect(disallowed.response.status).toBe(400);
+      expect(disallowed.json).toEqual({
+        error: "Desteklenmeyen dosya türü.",
+      });
+    }
+
+    const emptyRemote = await request(baseUrl, "/api/admin/image-from-url", {
+      method: "POST",
+      cookie,
+      body: { url: `${remoteOrigin}/empty.png` },
+    });
+    expect(emptyRemote.response.status).toBe(400);
+    expect(emptyRemote.json).toEqual({ error: "Dosya boş." });
+
+    const oversizedByLength = await request(
+      baseUrl,
+      "/api/admin/image-from-url",
+      {
+        method: "POST",
+        cookie,
+        body: { url: `${remoteOrigin}/oversized-length.webp` },
+      }
+    );
+    expect(oversizedByLength.response.status).toBe(400);
+    expect(oversizedByLength.json).toEqual({
+      error: "Dosya 10 MB sınırını aşıyor.",
+    });
+
+    const oversizedByStream = await request(
+      baseUrl,
+      "/api/admin/image-from-url",
+      {
+        method: "POST",
+        cookie,
+        body: { url: `${remoteOrigin}/oversized-stream.png` },
+      }
+    );
+    expect(oversizedByStream.response.status).toBe(400);
+    expect(oversizedByStream.json).toEqual({
+      error: "Dosya 10 MB sınırını aşıyor.",
+    });
   });
 });

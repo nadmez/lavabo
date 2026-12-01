@@ -80,7 +80,7 @@ afterEach(() => {
 });
 
 describe("admin product editor page", () => {
-  it("renders a dedicated create page with all fields and icons for URL ekle, Sil, Terim ekle and Ürünü kaydet", async () => {
+  it("renders a dedicated create page with all fields and icons for Görsel ekle, Sil, Terim ekle and Ürünü kaydet", async () => {
     mockCatalog(createSampleCatalog());
     renderEditor("/admin/urunler/yeni");
     expect(
@@ -98,14 +98,24 @@ describe("admin product editor page", () => {
     ).toBeInTheDocument();
     expect(within(form).getByTestId("admin-product-price")).toBeInTheDocument();
     expect(
-      within(form).getByTestId("admin-product-upload")
-    ).toBeInTheDocument();
+      within(form).queryByTestId("admin-product-upload")
+    ).not.toBeInTheDocument();
     expect(
-      within(form).getByTestId("admin-product-image-url")
-    ).toBeInTheDocument();
+      within(form).queryByTestId("admin-product-image-url")
+    ).not.toBeInTheDocument();
+    expect(
+      within(form).queryByRole("button", { name: "URL ekle" })
+    ).not.toBeInTheDocument();
 
-    const urlAdd = within(form).getByRole("button", { name: "URL ekle" });
-    expect(hasIcon(urlAdd)).toBe(true);
+    const addImage = within(form).getByTestId("admin-product-add-image");
+    expect(addImage).toHaveTextContent("Görsel ekle");
+    expect(hasIcon(addImage)).toBe(true);
+    expect(addImage).toBeDisabled();
+    expect(
+      within(form).getByText(
+        "Görsel eklemek için önce ürün adı veya kısa ad girin."
+      )
+    ).toBeInTheDocument();
     const save = within(form).getByTestId("admin-product-save");
     expect(save).toHaveTextContent("Ürünü kaydet");
     expect(hasIcon(save)).toBe(true);

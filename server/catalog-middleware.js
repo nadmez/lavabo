@@ -1,4 +1,6 @@
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 import {
   ADMIN_COOKIE_NAME,
@@ -11,15 +13,18 @@ import {
   verifySessionToken,
 } from "./auth.js";
 import {
+  MAX_IMAGE_BYTES,
   catalogMutations,
   ensureCatalogFile,
   mutateCatalog,
   readCatalog,
   removeProductAssetDir,
   resetCatalog,
+  resolveImageFormat,
   saveCatalog,
   saveUploadedImage,
 } from "./catalog-store.js";
+import { toKebabSlug } from "../src/utils/slugify.js";
 
 const FILE_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -173,6 +178,183 @@ function sendFile(res, filePath, headers = {}) {
     ...headers,
   });
   fs.createReadStream(filePath).pipe(res);
+}
+
+function httpError(message, status = 400) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function requestRemoteImage(targetUrl, originalPathname, redirectCount = 0) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    const succeed = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+
+    const client = targetUrl.protocol === "https:" ? https : http;
+    const req = client.get(
+      targetUrl,
+      {
+        headers: {
+          "User-Agent": "LavaboAdminImageProxy/1.0",
+          Accept: "image/webp,image/png,image/jpeg,*/*;q=0.1",
+        },
+      },
+      (upstream) => {
+        upstream.on("error", () => {
+          fail(httpError("Görsel indirilirken bağlantı kesildi.", 502));
+        });
+
+        const status = upstream.statusCode || 0;
+        if (
+          status >= 300 &&
+          status < 400 &&
+          upstream.headers.location &&
+          redirectCount < 5
+        ) {
+          upstream.resume();
+          let nextUrl;
+          try {
+            nextUrl = new URL(upstream.headers.location, targetUrl);
+          } catch {
+            fail(httpError("Geçerli bir görsel bağlantısı girin.", 400));
+            return;
+          }
+          if (
+            (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") ||
+            !nextUrl.hostname
+          ) {
+            fail(
+              httpError(
+                "Yalnızca http veya https bağlantıları desteklenir.",
+                400
+              )
+            );
+            return;
+          }
+          settled = true;
+          resolve(
+            requestRemoteImage(nextUrl, originalPathname, redirectCount + 1)
+          );
+          return;
+        }
+
+        if (status < 200 || status >= 300) {
+          upstream.resume();
+          fail(httpError("Uzak sunucudan görsel alınamadı.", 502));
+          return;
+        }
+
+        const rawSegment =
+          originalPathname.split("/").filter(Boolean).pop() || "";
+        let decodedSegment = rawSegment;
+        try {
+          decodedSegment = decodeURIComponent(rawSegment);
+        } catch {
+          decodedSegment = rawSegment;
+        }
+
+        const format = resolveImageFormat(
+          upstream.headers["content-type"],
+          decodedSegment
+        );
+        if (!format) {
+          fail(httpError("Desteklenmeyen dosya türü.", 400));
+          upstream.destroy();
+          req.destroy();
+          return;
+        }
+
+        const contentLengthHeader = upstream.headers["content-length"];
+        if (
+          contentLengthHeader !== undefined &&
+          Number(contentLengthHeader) > MAX_IMAGE_BYTES
+        ) {
+          fail(httpError("Dosya 10 MB sınırını aşıyor.", 400));
+          upstream.destroy();
+          req.destroy();
+          return;
+        }
+
+        const chunks = [];
+        let totalBytes = 0;
+
+        upstream.on("data", (chunk) => {
+          if (settled) return;
+          totalBytes += chunk.length;
+          if (totalBytes > MAX_IMAGE_BYTES) {
+            fail(httpError("Dosya 10 MB sınırını aşıyor.", 400));
+            upstream.destroy();
+            req.destroy();
+            return;
+          }
+          chunks.push(chunk);
+        });
+
+        upstream.on("aborted", () => {
+          fail(httpError("Görsel indirilirken bağlantı kesildi.", 502));
+        });
+
+        upstream.on("end", () => {
+          if (settled) return;
+          if (!upstream.complete) {
+            fail(httpError("Görsel indirilirken bağlantı kesildi.", 502));
+            return;
+          }
+          if (totalBytes === 0) {
+            fail(httpError("Dosya boş.", 400));
+            return;
+          }
+          const stem =
+            toKebabSlug(path.posix.parse(decodedSegment).name) || "gorsel";
+          succeed({
+            buffer: Buffer.concat(chunks),
+            mime: format.mime,
+            filename: `${stem}${format.extension}`,
+          });
+        });
+      }
+    );
+
+    req.setTimeout(15_000, () => {
+      fail(httpError("Görsel bağlantısı zaman aşımına uğradı.", 502));
+      req.destroy();
+    });
+
+    req.on("error", () => {
+      fail(httpError("Görsel bağlantısına ulaşılamadı.", 502));
+    });
+  });
+}
+
+async function fetchRemoteImage(rawUrl) {
+  const trimmed = typeof rawUrl === "string" ? rawUrl.trim() : "";
+  if (!trimmed) {
+    throw httpError("Geçerli bir görsel bağlantısı girin.", 400);
+  }
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(trimmed);
+  } catch {
+    throw httpError("Geçerli bir görsel bağlantısı girin.", 400);
+  }
+  if (
+    (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") ||
+    !parsedUrl.hostname
+  ) {
+    throw httpError("Yalnızca http veya https bağlantıları desteklenir.", 400);
+  }
+
+  return requestRemoteImage(parsedUrl, parsedUrl.pathname);
 }
 
 async function handleAdminRequest(
@@ -367,6 +549,19 @@ async function handleAdminRequest(
       buffer: file.buffer,
     });
     sendJson(res, 200, { path: storedPath });
+    return;
+  }
+
+  if (req.method === "POST" && pathname === "/api/admin/image-from-url") {
+    const body = await readJson(req);
+    const image = await fetchRemoteImage(body?.url);
+    res.writeHead(200, {
+      "Content-Type": image.mime,
+      "Content-Length": image.buffer.length,
+      "Cache-Control": "no-store",
+      "X-Image-Filename": image.filename,
+    });
+    res.end(image.buffer);
     return;
   }
 
