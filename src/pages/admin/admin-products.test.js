@@ -208,6 +208,21 @@ describe("admin products page", () => {
     expect(screen.getByTestId("admin-product-search")).toBeInTheDocument();
   });
 
+  it("matches product names when the search omits Turkish letters", async () => {
+    mockCatalog(createSampleCatalog());
+    renderPage(<AdminProductsPage />);
+    await screen.findByTestId("admin-product-row-klasik-tasarim-urun-01");
+
+    fireEvent.change(screen.getByTestId("admin-product-search"), {
+      target: { value: "tasarim" },
+    });
+
+    expect(rows()).toHaveLength(1);
+    expect(
+      screen.getByTestId("admin-product-row-klasik-tasarim-urun-01")
+    ).toBeInTheDocument();
+  });
+
   it("duplicates with kopya/-kopya/-KOPYA payload and navigates to the created product page", async () => {
     const catalog = createSampleCatalog();
     const fetchMock = mockCatalog(catalog, async (url, options, method) => {

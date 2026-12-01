@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { Copy, Layers, Pencil, Plus, Trash2 } from "lucide-react";
 import { adminFetch } from "@/admin/api";
 import { useAdminCatalog } from "@/admin/use-admin-catalog";
+import { normalizeTurkishSearch } from "@/data/catalog-query";
 import AdminConfirmDialog from "@/components/admin/AdminConfirmDialog";
 import IconButton from "@/components/admin/IconButton";
 import { StockBadge } from "@/components/admin/AdminChip";
@@ -24,7 +25,7 @@ export default function AdminProductsPage() {
   const [pendingDelete, setPendingDelete] = useState(null);
 
   const products = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase("tr");
+    const query = normalizeTurkishSearch(search.trim());
     return (catalog?.products || []).filter((product) => {
       if (categoryId && !product.categoryIds?.includes(Number(categoryId)))
         return false;
@@ -35,10 +36,8 @@ export default function AdminProductsPage() {
       if (variant === "simple" && isVariant) return false;
       if (!query) return true;
       return (
-        product.name.toLocaleLowerCase("tr").includes(query) ||
-        String(product.sku || "")
-          .toLocaleLowerCase("tr")
-          .includes(query)
+        normalizeTurkishSearch(product.name).includes(query) ||
+        normalizeTurkishSearch(String(product.sku || "")).includes(query)
       );
     });
   }, [catalog, search, categoryId, stock, variant]);

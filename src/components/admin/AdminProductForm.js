@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import {
   BetweenHorizontalStart,
@@ -175,37 +175,6 @@ export default function AdminProductForm({
   const [imageModal, setImageModal] = useState(null);
   const descriptionRef = useRef(null);
   const isNew = currentId === null;
-  const lastProductIdRef = useRef(productId ?? null);
-
-  useEffect(() => {
-    const nextId = productId ?? null;
-    if (lastProductIdRef.current === nextId) return;
-    lastProductIdRef.current = nextId;
-    if (nextId === currentId) return;
-    setCurrentId(nextId);
-    if (nextId == null) {
-      setForm({
-        ...emptyState(),
-        selections: (catalog?.attributes || []).map((attribute) => ({
-          slug: attribute.slug,
-          termSlugs: [],
-        })),
-        newTermAttribute: catalog?.attributes?.[0]?.slug || "",
-      });
-      setSlugTouched(false);
-    } else {
-      const nextProduct = (catalog?.products || []).find(
-        (item) => item.id === Number(nextId)
-      );
-      if (nextProduct) {
-        setForm(stateFromProduct(nextProduct, catalog?.attributes));
-        setSlugTouched(true);
-      }
-    }
-    setImageModal(null);
-    setMessage("");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [productId]);
 
   const product =
     productId == null
@@ -318,7 +287,6 @@ export default function AdminProductForm({
         );
         if (created) {
           setCurrentId(created.id);
-          lastProductIdRef.current = created.id;
           onCreated?.(created.id);
         }
       }
