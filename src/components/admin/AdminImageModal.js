@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ImagePlus, Link2, RotateCcw, Save, X } from "lucide-react";
+import { Check, ImagePlus, Link2, RotateCcw, Save, X } from "lucide-react";
 import {
   adminFetch,
   adminFetchImageFromUrl,
@@ -9,6 +9,13 @@ import {
 import { resolveAssetUrl } from "@/utils/image-url";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_CROP_ZOOM = 3;
+const CORNER_HANDLES = [
+  { id: "nw", className: "-left-1.5 -top-1.5 cursor-nwse-resize" },
+  { id: "ne", className: "-right-1.5 -top-1.5 cursor-nesw-resize" },
+  { id: "sw", className: "-bottom-1.5 -left-1.5 cursor-nesw-resize" },
+  { id: "se", className: "-bottom-1.5 -right-1.5 cursor-nwse-resize" },
+];
 const MIME_BY_EXTENSION = {
   webp: "image/webp",
   png: "image/png",
@@ -21,6 +28,10 @@ const ALLOWED_MIMES = new Set([
   "image/jpeg",
   "image/jpg",
 ]);
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
 
 function validateLocalFile(file) {
   const extMatch = /\.([a-z0-9]+)$/i.exec(file.name || "");
@@ -76,12 +87,37 @@ function validateRemoteUrl(rawUrl) {
   return { ok: true, url: trimmed };
 }
 
-function getStageSize(stageEl) {
-  if (!stageEl) return 300;
-  const rect = stageEl.getBoundingClientRect?.();
-  if (rect && rect.width > 0) return rect.width;
-  if (stageEl.clientWidth > 0) return stageEl.clientWidth;
-  return 300;
+function getStageDimensions(stageEl, fallbackDims) {
+  const rect = stageEl?.getBoundingClientRect?.();
+  if (rect && rect.width > 0 && rect.height > 0) {
+    return { width: rect.width, height: rect.height };
+  }
+  if (stageEl && stageEl.clientWidth > 0 && stageEl.clientHeight > 0) {
+    return { width: stageEl.clientWidth, height: stageEl.clientHeight };
+  }
+  return {
+    width: fallbackDims.width || 1,
+    height: fallbackDims.height || 1,
+  };
+}
+
+function resolveCropRect(dims, targetZoom, pos) {
+  const { width, height } = dims;
+  if (width <= 0 || height <= 0) {
+    return { x: 0, y: 0, size: 0 };
+  }
+  const minDim = Math.min(width, height);
+  const safeZoom = clamp(Number(targetZoom) || 1, 1, MAX_CROP_ZOOM);
+  const size = minDim / safeZoom;
+  const defaultX = (width - size) / 2;
+  const defaultY = (height - size) / 2;
+  const rawX = pos ? pos.x : defaultX;
+  const rawY = pos ? pos.y : defaultY;
+  return {
+    x: clamp(rawX, 0, Math.max(0, width - size)),
+    y: clamp(rawY, 0, Math.max(0, height - size)),
+    size,
+  };
 }
 
 export default function AdminImageModal({
@@ -93,16 +129,19 @@ export default function AdminImageModal({
   onSaved,
 }) {
   const [loadedImage, setLoadedImage] = useState(null);
-  const [naturalSize, setNaturalSize] = useState(null);
+  const [sourceNaturalSize, setSourceNaturalSize] = useState(null);
+  const [appliedCrop, setAppliedCrop] = useState(null);
   const [urlValue, setUrlValue] = useState("");
   const [cropEnabled, setCropEnabled] = useState(true);
   const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [cropPos, setCropPos] = useState(null);
   const [error, setError] = useState("");
   const [isLoadingSource, setIsLoadingSource] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  const activeObjectUrlRef = useRef(null);
+  const sourceObjectUrlRef = useRef(null);
+  const appliedObjectUrlRef = useRef(null);
   const requestSeqRef = useRef(0);
   const openRef = useRef(open);
   const stageRef = useRef(null);
@@ -111,43 +150,73 @@ export default function AdminImageModal({
 
   openRef.current = open;
 
-  function revokeActiveObjectUrl() {
-    const current = activeObjectUrlRef.current;
+  function revokeSourceObjectUrl() {
+    const current = sourceObjectUrlRef.current;
     if (current && typeof URL.revokeObjectURL === "function") {
       URL.revokeObjectURL(current);
     }
-    activeObjectUrlRef.current = null;
+    sourceObjectUrlRef.current = null;
   }
 
-  function createPreviewObjectUrl(blob) {
-    revokeActiveObjectUrl();
+  function revokeAppliedObjectUrl() {
+    const current = appliedObjectUrlRef.current;
+    if (current && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(current);
+    }
+    appliedObjectUrlRef.current = null;
+  }
+
+  function revokeAllObjectUrls() {
+    revokeAppliedObjectUrl();
+    revokeSourceObjectUrl();
+  }
+
+  function createSourceObjectUrl(blob) {
+    revokeSourceObjectUrl();
     if (typeof URL.createObjectURL === "function") {
       const nextUrl = URL.createObjectURL(blob);
-      activeObjectUrlRef.current = nextUrl;
+      sourceObjectUrlRef.current = nextUrl;
       return nextUrl;
     }
     return "";
   }
 
+  function createAppliedObjectUrl(blob) {
+    revokeAppliedObjectUrl();
+    if (typeof URL.createObjectURL === "function") {
+      const nextUrl = URL.createObjectURL(blob);
+      appliedObjectUrlRef.current = nextUrl;
+      return nextUrl;
+    }
+    return "";
+  }
+
+  function clearAppliedCrop() {
+    revokeAppliedObjectUrl();
+    setAppliedCrop(null);
+  }
+
   function applyLoadedFile(file) {
-    const previewUrl = createPreviewObjectUrl(file);
+    clearAppliedCrop();
+    const previewUrl = createSourceObjectUrl(file);
     setLoadedImage({
       file,
       previewUrl,
       mimeType: file.type,
       filename: file.name,
     });
-    setNaturalSize(null);
+    setSourceNaturalSize(null);
     setCropEnabled(true);
     setZoom(1);
-    setPan({ x: 0, y: 0 });
+    setCropPos(null);
+    setIsApplying(false);
     setError("");
   }
 
   function handleClose() {
     requestSeqRef.current += 1;
     dragRef.current = null;
-    revokeActiveObjectUrl();
+    revokeAllObjectUrls();
     onClose?.();
   }
 
@@ -155,28 +224,32 @@ export default function AdminImageModal({
     if (!open) {
       requestSeqRef.current += 1;
       dragRef.current = null;
-      revokeActiveObjectUrl();
+      revokeAllObjectUrls();
       setLoadedImage(null);
-      setNaturalSize(null);
+      setSourceNaturalSize(null);
+      setAppliedCrop(null);
       setUrlValue("");
       setCropEnabled(true);
       setZoom(1);
-      setPan({ x: 0, y: 0 });
+      setCropPos(null);
       setError("");
       setIsLoadingSource(false);
+      setIsApplying(false);
       setIsSaving(false);
       return;
     }
 
     const reqId = ++requestSeqRef.current;
     dragRef.current = null;
-    revokeActiveObjectUrl();
+    revokeAllObjectUrls();
     setLoadedImage(null);
-    setNaturalSize(null);
+    setSourceNaturalSize(null);
+    setAppliedCrop(null);
     setCropEnabled(true);
     setZoom(1);
-    setPan({ x: 0, y: 0 });
+    setCropPos(null);
     setError("");
+    setIsApplying(false);
     setIsSaving(false);
 
     if (mode === "edit" && initialImage) {
@@ -209,8 +282,9 @@ export default function AdminImageModal({
 
   useEffect(() => {
     return () => {
-      revokeActiveObjectUrl();
+      revokeAllObjectUrls();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -225,29 +299,47 @@ export default function AdminImageModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function getImageDimensions() {
+  useEffect(() => {
+    if (!loadedImage || appliedCrop) return;
     const el = imgRef.current;
-    const width = el?.naturalWidth || naturalSize?.width || 0;
-    const height = el?.naturalHeight || naturalSize?.height || 0;
-    return { width, height };
+    if (el && el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      const width = el.naturalWidth;
+      const height = el.naturalHeight;
+      setSourceNaturalSize((prev) =>
+        prev && prev.width === width && prev.height === height
+          ? prev
+          : { width, height }
+      );
+    }
+  }, [loadedImage, appliedCrop]);
+
+  function getSourceDimensions() {
+    if (
+      sourceNaturalSize &&
+      sourceNaturalSize.width > 0 &&
+      sourceNaturalSize.height > 0
+    ) {
+      return sourceNaturalSize;
+    }
+    const el = imgRef.current;
+    if (!appliedCrop && el && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      return { width: el.naturalWidth, height: el.naturalHeight };
+    }
+    return { width: 0, height: 0 };
   }
 
-  function clampPan(candidatePan, targetZoom) {
-    const { width, height } = getImageDimensions();
-    const stageSize = getStageSize(stageRef.current);
-    if (width <= 0 || height <= 0 || stageSize <= 0) {
-      return candidatePan;
+  function handlePreviewLoad(event) {
+    if (appliedCrop) return;
+    const el = event.currentTarget;
+    const width = el.naturalWidth || 0;
+    const height = el.naturalHeight || 0;
+    if (width > 0 && height > 0) {
+      setSourceNaturalSize((prev) =>
+        prev && prev.width === width && prev.height === height
+          ? prev
+          : { width, height }
+      );
     }
-    const minDim = Math.min(width, height);
-    const scale = (stageSize * targetZoom) / minDim;
-    const displayW = width * scale;
-    const displayH = height * scale;
-    const maxPanX = Math.max(0, (displayW - stageSize) / 2);
-    const maxPanY = Math.max(0, (displayH - stageSize) / 2);
-    return {
-      x: Math.min(maxPanX, Math.max(-maxPanX, candidatePan.x)),
-      y: Math.min(maxPanY, Math.max(-maxPanY, candidatePan.y)),
-    };
   }
 
   function handleFileChange(event) {
@@ -287,26 +379,66 @@ export default function AdminImageModal({
     }
   }
 
+  function handleCropToggleChange(event) {
+    const checked = event.target.checked;
+    dragRef.current = null;
+    if (!checked) {
+      requestSeqRef.current += 1;
+      setIsApplying(false);
+      clearAppliedCrop();
+    }
+    setCropEnabled(checked);
+  }
+
   function handleZoomChange(event) {
-    const nextZoom = Math.min(3, Math.max(1, Number(event.target.value) || 1));
+    const nextZoom = clamp(Number(event.target.value) || 1, 1, MAX_CROP_ZOOM);
+    const dims = getSourceDimensions();
+    if (dims.width > 0 && dims.height > 0) {
+      const prevRect = resolveCropRect(dims, zoom, cropPos);
+      const centerX = prevRect.x + prevRect.size / 2;
+      const centerY = prevRect.y + prevRect.size / 2;
+      const nextSize = Math.min(dims.width, dims.height) / nextZoom;
+      setCropPos({
+        x: clamp(centerX - nextSize / 2, 0, Math.max(0, dims.width - nextSize)),
+        y: clamp(
+          centerY - nextSize / 2,
+          0,
+          Math.max(0, dims.height - nextSize)
+        ),
+      });
+    }
     setZoom(nextZoom);
-    setPan((currentPan) => clampPan(currentPan, nextZoom));
   }
 
   function handleResetCrop() {
+    requestSeqRef.current += 1;
+    dragRef.current = null;
+    setIsApplying(false);
+    clearAppliedCrop();
     setZoom(1);
-    setPan({ x: 0, y: 0 });
+    setCropPos(null);
   }
 
-  function handleStagePointerDown(event) {
-    if (!cropEnabled || !loadedImage) return;
+  function handleCropBoxPointerDown(event) {
+    if (!cropEnabled || appliedCrop || !loadedImage) return;
     if (event.button != null && event.button !== 0) return;
+    const dims = getSourceDimensions();
+    if (dims.width <= 0 || dims.height <= 0) return;
+
+    const currentRect = resolveCropRect(dims, zoom, cropPos);
+    const stageDims = getStageDimensions(stageRef.current, dims);
+    const handleEl = event.target?.closest?.("[data-crop-handle]");
+    const handle = handleEl?.dataset?.cropHandle || null;
+
     dragRef.current = {
       pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startPanX: pan.x,
-      startPanY: pan.y,
+      mode: handle ? "resize" : "move",
+      handle,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startRect: currentRect,
+      sourceDims: dims,
+      stageDims,
     };
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -315,9 +447,9 @@ export default function AdminImageModal({
     }
   }
 
-  function handleStagePointerMove(event) {
+  function handleCropBoxPointerMove(event) {
     const drag = dragRef.current;
-    if (!drag || !cropEnabled) return;
+    if (!drag || !cropEnabled || appliedCrop) return;
     if (
       drag.pointerId != null &&
       event.pointerId != null &&
@@ -325,20 +457,64 @@ export default function AdminImageModal({
     ) {
       return;
     }
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    setPan(
-      clampPan(
-        {
-          x: drag.startPanX + dx,
-          y: drag.startPanY + dy,
-        },
-        zoom
-      )
-    );
+
+    const { width: sourceW, height: sourceH } = drag.sourceDims;
+    const { width: stageW, height: stageH } = drag.stageDims;
+    const dxSource = ((event.clientX - drag.startClientX) / stageW) * sourceW;
+    const dySource = ((event.clientY - drag.startClientY) / stageH) * sourceH;
+    const { x: x0, y: y0, size: s0 } = drag.startRect;
+
+    if (drag.mode === "resize" && drag.handle) {
+      const minDim = Math.min(sourceW, sourceH);
+      const minSize = minDim / MAX_CROP_ZOOM;
+      let nextSize = s0;
+      let nextX = x0;
+      let nextY = y0;
+
+      if (drag.handle === "se") {
+        const maxAllowed = Math.min(sourceW - x0, sourceH - y0, minDim);
+        nextSize = clamp(s0 + (dxSource + dySource) / 2, minSize, maxAllowed);
+        nextX = x0;
+        nextY = y0;
+      } else if (drag.handle === "nw") {
+        const anchorX = x0 + s0;
+        const anchorY = y0 + s0;
+        const maxAllowed = Math.min(anchorX, anchorY, minDim);
+        nextSize = clamp(s0 + (-dxSource - dySource) / 2, minSize, maxAllowed);
+        nextX = anchorX - nextSize;
+        nextY = anchorY - nextSize;
+      } else if (drag.handle === "ne") {
+        const anchorX = x0;
+        const anchorY = y0 + s0;
+        const maxAllowed = Math.min(sourceW - anchorX, anchorY, minDim);
+        nextSize = clamp(s0 + (dxSource - dySource) / 2, minSize, maxAllowed);
+        nextX = anchorX;
+        nextY = anchorY - nextSize;
+      } else if (drag.handle === "sw") {
+        const anchorX = x0 + s0;
+        const anchorY = y0;
+        const maxAllowed = Math.min(anchorX, sourceH - anchorY, minDim);
+        nextSize = clamp(s0 + (-dxSource + dySource) / 2, minSize, maxAllowed);
+        nextX = anchorX - nextSize;
+        nextY = anchorY;
+      }
+
+      const nextZoom = clamp(minDim / nextSize, 1, MAX_CROP_ZOOM);
+      setZoom(nextZoom);
+      setCropPos({
+        x: clamp(nextX, 0, Math.max(0, sourceW - nextSize)),
+        y: clamp(nextY, 0, Math.max(0, sourceH - nextSize)),
+      });
+      return;
+    }
+
+    setCropPos({
+      x: clamp(x0 + dxSource, 0, Math.max(0, sourceW - s0)),
+      y: clamp(y0 + dySource, 0, Math.max(0, sourceH - s0)),
+    });
   }
 
-  function handleStagePointerEnd(event) {
+  function handleCropBoxPointerEnd(event) {
     if (!dragRef.current) return;
     dragRef.current = null;
     try {
@@ -348,18 +524,11 @@ export default function AdminImageModal({
     }
   }
 
-  function cropToSquareBlob(imageEl, mimeType, currentZoom, currentPan) {
-    const width = imageEl.naturalWidth || naturalSize?.width || 1;
-    const height = imageEl.naturalHeight || naturalSize?.height || 1;
-    const stageSize = getStageSize(stageRef.current);
-    const minDim = Math.min(width, height);
-    const sw = minDim / currentZoom;
+  function cropRectToBlob(imageEl, mimeType, rect) {
+    const sx = rect.x;
+    const sy = rect.y;
+    const sw = Math.max(1, rect.size);
     const sh = sw;
-    const scale = (stageSize * currentZoom) / minDim;
-    const unclampedSx = (width - sw) / 2 - currentPan.x / scale;
-    const unclampedSy = (height - sh) / 2 - currentPan.y / scale;
-    const sx = Math.min(Math.max(0, unclampedSx), Math.max(0, width - sw));
-    const sy = Math.min(Math.max(0, unclampedSy), Math.max(0, height - sh));
     const outputSize = Math.min(2048, Math.max(1, Math.round(sw)));
 
     const canvas = document.createElement("canvas");
@@ -389,26 +558,68 @@ export default function AdminImageModal({
     });
   }
 
+  async function handleApplyCrop() {
+    if (
+      !loadedImage ||
+      !cropEnabled ||
+      appliedCrop ||
+      isApplying ||
+      isSaving ||
+      isLoadingSource
+    ) {
+      return;
+    }
+    const imageEl = imgRef.current;
+    const dims = getSourceDimensions();
+    if (!imageEl || dims.width <= 0 || dims.height <= 0) {
+      setError("Görsel henüz hazır değil.");
+      return;
+    }
+
+    const reqId = ++requestSeqRef.current;
+    setError("");
+    setIsApplying(true);
+    try {
+      const rect = resolveCropRect(dims, zoom, cropPos);
+      const blob = await cropRectToBlob(imageEl, loadedImage.mimeType, rect);
+      if (requestSeqRef.current !== reqId || !openRef.current) return;
+      const previewUrl = createAppliedObjectUrl(blob);
+      setIsApplying(false);
+      setAppliedCrop({ blob, previewUrl });
+    } catch (err) {
+      if (requestSeqRef.current !== reqId || !openRef.current) return;
+      setIsApplying(false);
+      setError(err.message || "Görsel kırpılamadı.");
+    }
+  }
+
   async function handleSave() {
-    if (!loadedImage || isSaving || isLoadingSource) return;
+    if (!loadedImage || isSaving || isApplying || isLoadingSource) return;
     setError("");
     setIsSaving(true);
     try {
       let uploadFile = loadedImage.file;
       if (cropEnabled) {
-        const imageEl = imgRef.current;
-        if (!imageEl) {
-          throw new Error("Görsel henüz hazır değil.");
+        if (appliedCrop) {
+          uploadFile = new File([appliedCrop.blob], loadedImage.filename, {
+            type: loadedImage.mimeType,
+          });
+        } else {
+          const imageEl = imgRef.current;
+          const dims = getSourceDimensions();
+          if (!imageEl || dims.width <= 0 || dims.height <= 0) {
+            throw new Error("Görsel henüz hazır değil.");
+          }
+          const rect = resolveCropRect(dims, zoom, cropPos);
+          const croppedBlob = await cropRectToBlob(
+            imageEl,
+            loadedImage.mimeType,
+            rect
+          );
+          uploadFile = new File([croppedBlob], loadedImage.filename, {
+            type: loadedImage.mimeType,
+          });
         }
-        const croppedBlob = await cropToSquareBlob(
-          imageEl,
-          loadedImage.mimeType,
-          zoom,
-          pan
-        );
-        uploadFile = new File([croppedBlob], loadedImage.filename, {
-          type: loadedImage.mimeType,
-        });
       }
 
       const formData = new FormData();
@@ -420,7 +631,7 @@ export default function AdminImageModal({
         body: formData,
       });
       setIsSaving(false);
-      revokeActiveObjectUrl();
+      revokeAllObjectUrls();
       onSaved?.(result.path);
     } catch (err) {
       setIsSaving(false);
@@ -428,22 +639,17 @@ export default function AdminImageModal({
     }
   }
 
-  const dims = getImageDimensions();
-  const hasValidDims = dims.width > 0 && dims.height > 0;
-  const minNaturalDim = hasValidDims ? Math.min(dims.width, dims.height) : 1;
-  const cropImgStyle =
-    cropEnabled && hasValidDims
-      ? {
-          position: "absolute",
-          width: `${(dims.width / minNaturalDim) * zoom * 100}%`,
-          height: `${(dims.height / minNaturalDim) * zoom * 100}%`,
-          maxWidth: "none",
-          maxHeight: "none",
-          left: "50%",
-          top: "50%",
-          transform: `translate(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px))`,
-        }
-      : undefined;
+  const sourceDims = getSourceDimensions();
+  const hasSourceDims = sourceDims.width > 0 && sourceDims.height > 0;
+  const cropRect = hasSourceDims
+    ? resolveCropRect(sourceDims, zoom, cropPos)
+    : null;
+  const showCropBox = Boolean(
+    loadedImage && cropEnabled && !appliedCrop && cropRect
+  );
+  const displayedPreviewUrl = appliedCrop
+    ? appliedCrop.previewUrl
+    : loadedImage?.previewUrl || "";
 
   return (
     <Dialog.Root
@@ -498,50 +704,55 @@ export default function AdminImageModal({
                   ref={stageRef}
                   data-testid="admin-image-crop-stage"
                   data-crop-enabled={cropEnabled ? "true" : "false"}
-                  onPointerDown={handleStagePointerDown}
-                  onPointerMove={handleStagePointerMove}
-                  onPointerUp={handleStagePointerEnd}
-                  onPointerCancel={handleStagePointerEnd}
-                  className={
-                    cropEnabled
-                      ? "relative aspect-square w-full max-w-[24rem] cursor-grab touch-none overflow-hidden rounded-md bg-stone-900/10 ring-2 ring-stone-900/80 select-none active:cursor-grabbing"
-                      : "relative flex aspect-square w-full max-w-[24rem] items-center justify-center overflow-hidden rounded-md bg-white"
-                  }
+                  data-crop-applied={appliedCrop ? "true" : "false"}
+                  className="relative inline-block max-h-[26rem] max-w-full overflow-hidden rounded-md select-none"
                 >
                   <img
                     ref={imgRef}
                     data-testid="admin-image-preview"
-                    src={loadedImage.previewUrl}
+                    src={displayedPreviewUrl}
                     alt="Görsel önizleme"
                     draggable={false}
-                    onLoad={(event) => {
-                      const el = event.currentTarget;
-                      setNaturalSize({
-                        width: el.naturalWidth || 1,
-                        height: el.naturalHeight || 1,
-                      });
-                    }}
-                    style={cropImgStyle}
-                    className={
-                      cropEnabled
-                        ? "pointer-events-none select-none object-cover"
-                        : "max-h-full max-w-full object-contain"
-                    }
+                    onLoad={handlePreviewLoad}
+                    className="block h-auto max-h-[26rem] w-auto max-w-full select-none"
                   />
-                  {cropEnabled ? (
+                  {showCropBox ? (
                     <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3"
+                      data-testid="admin-image-crop-box"
+                      onPointerDown={handleCropBoxPointerDown}
+                      onPointerMove={handleCropBoxPointerMove}
+                      onPointerUp={handleCropBoxPointerEnd}
+                      onPointerCancel={handleCropBoxPointerEnd}
+                      style={{
+                        left: `${(cropRect.x / sourceDims.width) * 100}%`,
+                        top: `${(cropRect.y / sourceDims.height) * 100}%`,
+                        width: `${(cropRect.size / sourceDims.width) * 100}%`,
+                        height: `${(cropRect.size / sourceDims.height) * 100}%`,
+                      }}
+                      className="absolute cursor-move touch-none border-2 border-white shadow-[0_0_0_9999px_rgba(12,10,9,0.55)]"
                     >
-                      <span className="border-r border-b border-white/35" />
-                      <span className="border-r border-b border-white/35" />
-                      <span className="border-b border-white/35" />
-                      <span className="border-r border-b border-white/35" />
-                      <span className="border-r border-b border-white/35" />
-                      <span className="border-b border-white/35" />
-                      <span className="border-r border-white/35" />
-                      <span className="border-r border-white/35" />
-                      <span />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3"
+                      >
+                        <span className="border-r border-b border-white/40" />
+                        <span className="border-r border-b border-white/40" />
+                        <span className="border-b border-white/40" />
+                        <span className="border-r border-b border-white/40" />
+                        <span className="border-r border-b border-white/40" />
+                        <span className="border-b border-white/40" />
+                        <span className="border-r border-white/40" />
+                        <span className="border-r border-white/40" />
+                        <span />
+                      </div>
+                      {CORNER_HANDLES.map((corner) => (
+                        <span
+                          key={corner.id}
+                          data-crop-handle={corner.id}
+                          aria-hidden="true"
+                          className={`absolute h-3 w-3 border border-stone-900/70 bg-white ${corner.className}`}
+                        />
+                      ))}
                     </div>
                   ) : null}
                 </div>
@@ -615,7 +826,7 @@ export default function AdminImageModal({
                     data-testid="admin-image-crop-toggle"
                     type="checkbox"
                     checked={cropEnabled}
-                    onChange={(event) => setCropEnabled(event.target.checked)}
+                    onChange={handleCropToggleChange}
                   />
                   1:1 kırp
                 </label>
@@ -630,25 +841,56 @@ export default function AdminImageModal({
                     type="range"
                     aria-label="Yakınlaştır"
                     min="1"
-                    max="3"
-                    step="0.05"
+                    max={String(MAX_CROP_ZOOM)}
+                    step="0.01"
                     value={zoom}
-                    disabled={!loadedImage || !cropEnabled}
+                    disabled={
+                      !loadedImage ||
+                      !cropEnabled ||
+                      Boolean(appliedCrop) ||
+                      isApplying ||
+                      isSaving
+                    }
                     onChange={handleZoomChange}
                     className="w-full accent-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
 
-                <button
-                  type="button"
-                  data-testid="admin-image-crop-reset"
-                  disabled={!loadedImage || !cropEnabled}
-                  onClick={handleResetCrop}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Sıfırla
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="admin-image-crop-apply"
+                    disabled={
+                      !loadedImage ||
+                      !cropEnabled ||
+                      Boolean(appliedCrop) ||
+                      isApplying ||
+                      isSaving ||
+                      isLoadingSource
+                    }
+                    onClick={handleApplyCrop}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Uygula
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="admin-image-crop-reset"
+                    disabled={
+                      !loadedImage ||
+                      !cropEnabled ||
+                      isApplying ||
+                      isSaving ||
+                      isLoadingSource
+                    }
+                    onClick={handleResetCrop}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Sıfırla
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -667,7 +909,9 @@ export default function AdminImageModal({
             <button
               type="button"
               data-testid="admin-image-save"
-              disabled={!loadedImage || isSaving || isLoadingSource}
+              disabled={
+                !loadedImage || isSaving || isApplying || isLoadingSource
+              }
               onClick={handleSave}
               className="inline-flex items-center gap-2 rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
             >

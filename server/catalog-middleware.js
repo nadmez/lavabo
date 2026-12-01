@@ -170,13 +170,17 @@ function safeResolve(rootDir, requestPath) {
   return target;
 }
 
-function sendFile(res, filePath, headers = {}) {
+function sendFile(req, res, filePath, headers = {}) {
   const stat = fs.statSync(filePath);
   res.writeHead(200, {
     "Content-Type": contentTypeFor(filePath),
     "Content-Length": stat.size,
     ...headers,
   });
+  if (req.method === "HEAD") {
+    res.end();
+    return;
+  }
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -593,7 +597,7 @@ export function createCatalogMiddleware(options) {
         next();
         return;
       }
-      sendFile(res, catalogPath, { "Cache-Control": "no-cache" });
+      sendFile(req, res, catalogPath, { "Cache-Control": "no-cache" });
       return;
     }
 
@@ -609,30 +613,37 @@ export function createCatalogMiddleware(options) {
       return;
     }
 
-    if (serveStatic && pathname.startsWith("/assets/")) {
+    if (
+      (req.method === "GET" || req.method === "HEAD") &&
+      pathname.startsWith("/assets/")
+    ) {
       const relative = pathname.slice("/assets/".length);
-      const publicFile = safeResolve(assetsDir, relative);
+      const publicFile = assetsDir ? safeResolve(assetsDir, relative) : null;
       if (
         publicFile &&
         fs.existsSync(publicFile) &&
         fs.statSync(publicFile).isFile()
       ) {
-        sendFile(res, publicFile);
+        sendFile(req, res, publicFile, { "Cache-Control": "no-cache" });
         return;
       }
-      if (distDir) {
-        const distFile = safeResolve(distDir, pathname.slice(1));
-        if (
-          distFile &&
-          fs.existsSync(distFile) &&
-          fs.statSync(distFile).isFile()
-        ) {
-          sendFile(res, distFile);
-          return;
+      if (serveStatic) {
+        if (distDir) {
+          const distFile = safeResolve(distDir, pathname.slice(1));
+          if (
+            distFile &&
+            fs.existsSync(distFile) &&
+            fs.statSync(distFile).isFile()
+          ) {
+            sendFile(req, res, distFile);
+            return;
+          }
         }
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(req.method === "HEAD" ? undefined : "Not found");
+        return;
       }
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Not found");
+      next();
       return;
     }
 
@@ -641,13 +652,13 @@ export function createCatalogMiddleware(options) {
       if (relative) {
         const file = safeResolve(distDir, relative);
         if (file && fs.existsSync(file) && fs.statSync(file).isFile()) {
-          sendFile(res, file);
+          sendFile(req, res, file);
           return;
         }
       }
       const indexFile = path.join(distDir, "index.html");
       if (fs.existsSync(indexFile)) {
-        sendFile(res, indexFile);
+        sendFile(req, res, indexFile);
         return;
       }
     }

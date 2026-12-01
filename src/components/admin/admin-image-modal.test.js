@@ -151,6 +151,41 @@ function createSizedFile(name, mimeType, sizeBytes) {
   return file;
 }
 
+function dragWithPointer(element, from, to) {
+  fireEvent.pointerDown(element, {
+    clientX: from.x,
+    clientY: from.y,
+    button: 0,
+    buttons: 1,
+    pointerId: 1,
+  });
+  fireEvent.pointerMove(element, {
+    clientX: to.x,
+    clientY: to.y,
+    button: 0,
+    buttons: 1,
+    pointerId: 1,
+  });
+  fireEvent.pointerUp(element, {
+    clientX: to.x,
+    clientY: to.y,
+    button: 0,
+    buttons: 0,
+    pointerId: 1,
+  });
+}
+
+function expectCenteredPortraitCropBox(cropBox) {
+  expect(cropBox.style.left).toMatch(/%$/);
+  expect(cropBox.style.top).toMatch(/%$/);
+  expect(cropBox.style.width).toMatch(/%$/);
+  expect(cropBox.style.height).toMatch(/%$/);
+  expect(parseFloat(cropBox.style.left)).toBeCloseTo(0, 1);
+  expect(parseFloat(cropBox.style.top)).toBeCloseTo(16.67, 1);
+  expect(parseFloat(cropBox.style.width)).toBeCloseTo(100, 1);
+  expect(parseFloat(cropBox.style.height)).toBeCloseTo(66.67, 1);
+}
+
 beforeEach(() => {
   mockImageSize = { width: 1200, height: 1800 };
   drawImageCalls = [];
@@ -165,7 +200,21 @@ beforeEach(() => {
   URL.createObjectURL = createObjectURLSpy;
   URL.revokeObjectURL = revokeObjectURLSpy;
 
-  if (!globalThis.PointerEvent) {
+  const needsPointerShim =
+    !globalThis.PointerEvent ||
+    (() => {
+      try {
+        const probe = new globalThis.PointerEvent("pointerdown", {
+          clientX: 7,
+          pointerId: 3,
+        });
+        return probe.clientX !== 7 || probe.pointerId !== 3;
+      } catch {
+        return true;
+      }
+    })();
+
+  if (needsPointerShim) {
     class MockPointerEvent extends MouseEvent {
       constructor(type, params = {}) {
         super(type, params);
@@ -219,16 +268,39 @@ beforeEach(() => {
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function mockStageRect() {
-      if (this.dataset?.testid === "admin-image-crop-stage") {
+      const stageWidth = mockImageSize.width * 0.2;
+      const stageHeight = mockImageSize.height * 0.2;
+      if (
+        this.dataset?.testid === "admin-image-crop-stage" ||
+        this.dataset?.testid === "admin-image-preview"
+      ) {
         return {
           x: 0,
           y: 0,
           left: 0,
           top: 0,
-          width: 300,
-          height: 300,
-          right: 300,
-          bottom: 300,
+          width: stageWidth,
+          height: stageHeight,
+          right: stageWidth,
+          bottom: stageHeight,
+          toJSON: () => ({}),
+        };
+      }
+      if (this.dataset?.testid === "admin-image-crop-box") {
+        const left = ((parseFloat(this.style.left) || 0) / 100) * stageWidth;
+        const top = ((parseFloat(this.style.top) || 0) / 100) * stageHeight;
+        const width = ((parseFloat(this.style.width) || 0) / 100) * stageWidth;
+        const height =
+          ((parseFloat(this.style.height) || 0) / 100) * stageHeight;
+        return {
+          x: left,
+          y: top,
+          left,
+          top,
+          width,
+          height,
+          right: left + width,
+          bottom: top + height,
           toJSON: () => ({}),
         };
       }
@@ -486,7 +558,13 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
       "admin-image-crop-toggle"
     );
     const cropStage = within(previewPane).getByTestId("admin-image-crop-stage");
+    const cropBox = await within(cropStage).findByTestId(
+      "admin-image-crop-box"
+    );
     const zoomInput = within(configPane).getByTestId("admin-image-zoom");
+    const applyButton = within(configPane).getByTestId(
+      "admin-image-crop-apply"
+    );
     const resetButton = within(configPane).getByTestId(
       "admin-image-crop-reset"
     );
@@ -494,8 +572,12 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
 
     expect(cropToggle).toBeChecked();
     expect(cropStage).toHaveAttribute("data-crop-enabled", "true");
+    expect(cropStage).toHaveAttribute("data-crop-applied", "false");
+    expectCenteredPortraitCropBox(cropBox);
     expect(zoomInput).toHaveAttribute("aria-label", "Yakınlaştır");
     expect(zoomInput).not.toBeDisabled();
+    expect(applyButton).toHaveTextContent("Uygula");
+    expect(applyButton).not.toBeDisabled();
     expect(resetButton).toHaveTextContent("Sıfırla");
     expect(resetButton).not.toBeDisabled();
     expect(saveButton).not.toBeDisabled();
@@ -503,7 +585,12 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     fireEvent.click(cropToggle);
     expect(cropToggle).not.toBeChecked();
     expect(cropStage).toHaveAttribute("data-crop-enabled", "false");
+    expect(
+      within(previewPane).queryByTestId("admin-image-crop-box")
+    ).not.toBeInTheDocument();
     expect(zoomInput).toBeDisabled();
+    expect(applyButton).toBeDisabled();
+    expect(resetButton).toBeDisabled();
 
     const exactTenMbJpeg = createSizedFile(
       "sinirda.jpeg",
@@ -516,7 +603,13 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
       expect(cropToggle).toBeChecked();
     });
     expect(cropStage).toHaveAttribute("data-crop-enabled", "true");
+    expect(cropStage).toHaveAttribute("data-crop-applied", "false");
+    expectCenteredPortraitCropBox(
+      await within(cropStage).findByTestId("admin-image-crop-box")
+    );
     expect(zoomInput).not.toBeDisabled();
+    expect(applyButton).not.toBeDisabled();
+    expect(resetButton).not.toBeDisabled();
     expect(revokeObjectURLSpy).toHaveBeenCalledWith(
       "blob:http://localhost/mock-image-1"
     );
@@ -627,7 +720,7 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     ).toHaveLength(0);
   });
 
-  it("crops a rectangular image to 1:1 reflecting zoom and pan when 1:1 kırp is checked, resets with Sıfırla, and preserves source MIME format", async () => {
+  it("renders a centered movable 1:1 crop rectangle over the full image, moves it with pointer drag and zoom clamping, and crops on direct Görseli kaydet without Uygula", async () => {
     mockImageSize = { width: 1200, height: 1800 };
     let uploadCount = 0;
     const fetchMock = mockAdminFetch(
@@ -650,69 +743,52 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     const form = await screen.findByTestId("admin-product-form");
     expect(within(form).getAllByTestId("admin-product-image")).toHaveLength(2);
 
+    // 1. At zoom = 1 on 1200x1800 (stage 240x360), crop box starts centered (left 0%, top ~16.67%, width 100%, height ~66.67%)
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
-    const modal = await screen.findByTestId("admin-image-modal");
-    const previewPane = within(modal).getByTestId("admin-image-preview-pane");
-    const configPane = within(modal).getByTestId("admin-image-config-pane");
-    const footer = within(modal).getByTestId("admin-image-modal-footer");
+    const modal1 = await screen.findByTestId("admin-image-modal");
+    const previewPane1 = within(modal1).getByTestId("admin-image-preview-pane");
+    const configPane1 = within(modal1).getByTestId("admin-image-config-pane");
+    const footer1 = within(modal1).getByTestId("admin-image-modal-footer");
 
     const webpFile = new File(["webp-portrait"], "portre.webp", {
       type: "image/webp",
     });
-    fireEvent.change(within(configPane).getByTestId("admin-image-file-input"), {
-      target: { files: [webpFile] },
-    });
-    const previewImg = await within(previewPane).findByTestId(
-      "admin-image-preview"
+    fireEvent.change(
+      within(configPane1).getByTestId("admin-image-file-input"),
+      { target: { files: [webpFile] } }
     );
-    fireEvent.load(previewImg);
+    await within(previewPane1).findByTestId("admin-image-preview");
 
-    const cropStage = within(previewPane).getByTestId("admin-image-crop-stage");
-    Object.defineProperty(cropStage, "clientWidth", {
-      value: 300,
-      configurable: true,
-    });
-    Object.defineProperty(cropStage, "clientHeight", {
-      value: 300,
-      configurable: true,
-    });
+    const cropStage1 = within(previewPane1).getByTestId(
+      "admin-image-crop-stage"
+    );
+    expect(cropStage1).toHaveAttribute("data-crop-enabled", "true");
+    expect(cropStage1).toHaveAttribute("data-crop-applied", "false");
 
-    const zoomInput = within(configPane).getByTestId("admin-image-zoom");
-    fireEvent.change(zoomInput, { target: { value: "2" } });
+    const cropBox1 = await within(cropStage1).findByTestId(
+      "admin-image-crop-box"
+    );
+    expectCenteredPortraitCropBox(cropBox1);
 
-    fireEvent.pointerDown(cropStage, {
-      clientX: 200,
-      clientY: 200,
-      button: 0,
-      pointerId: 1,
-    });
-    fireEvent.mouseDown(cropStage, { clientX: 200, clientY: 200, button: 0 });
-    fireEvent.pointerMove(cropStage, {
-      clientX: 155,
-      clientY: 140,
-      pointerId: 1,
-    });
-    fireEvent.mouseMove(cropStage, { clientX: 155, clientY: 140 });
-    fireEvent.pointerUp(cropStage, {
-      clientX: 155,
-      clientY: 140,
-      pointerId: 1,
-    });
-    fireEvent.mouseUp(cropStage, { clientX: 155, clientY: 140 });
+    // Dragging downward by +40px on a 360px-tall stage (+200 source px) moves top from ~16.67% (sy=300) to ~27.78% (sy=500)
+    dragWithPointer(cropBox1, { x: 120, y: 100 }, { x: 120, y: 140 });
+    expect(parseFloat(cropBox1.style.left)).toBeCloseTo(0, 1);
+    expect(parseFloat(cropBox1.style.top)).toBeGreaterThan(16.7);
+    expect(parseFloat(cropBox1.style.top)).toBeCloseTo(27.78, 1);
 
-    fireEvent.click(within(footer).getByTestId("admin-image-save"));
+    // Clicking Görseli kaydet directly without clicking Uygula still crops the positioned 1:1 rectangle and uploads it
+    fireEvent.click(within(footer1).getByTestId("admin-image-save"));
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
     expect(drawImageCalls).toHaveLength(1);
     const [, sx1, sy1, sw1, sh1, dx1, dy1, dw1, dh1] = drawImageCalls[0].args;
-    expect(sw1).toBeCloseTo(600, 0);
-    expect(sh1).toBeCloseTo(600, 0);
-    expect(sx1).toBeGreaterThan(300);
-    expect(sx1).toBeLessThanOrEqual(600);
-    expect(sy1).toBeGreaterThan(600);
-    expect(sy1).toBeLessThanOrEqual(1200);
+    expect(sw1).toBeCloseTo(1200, 0);
+    expect(sh1).toBeCloseTo(1200, 0);
+    expect(sx1).toBeCloseTo(0, 0);
+    expect(sy1).toBeGreaterThan(300);
+    expect(sy1).toBeCloseTo(500, 0);
     expect(dx1).toBe(0);
     expect(dy1).toBe(0);
     expect(dw1).toBe(dh1);
@@ -721,15 +797,18 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     expect(toBlobCalls).toHaveLength(1);
     expect(toBlobCalls[0].mimeType).toBe("image/webp");
 
-    const uploads = matchingCalls(fetchMock, "POST", "/api/admin/upload");
-    expect(uploads).toHaveLength(1);
-    expect(uploads[0][1].body.get("productSlug")).toBe(
+    const uploads1 = matchingCalls(fetchMock, "POST", "/api/admin/upload");
+    expect(uploads1).toHaveLength(1);
+    expect(uploads1[0][1].body.get("productSlug")).toBe(
       "klasik-tasarim-urun-01"
     );
-    expect(uploads[0][1].body.get("file").type).toBe("image/webp");
+    expect(uploads1[0][1].body.get("file").type).toBe("image/webp");
+    expect(uploads1[0][1].body.get("file").size).toBe(
+      "cropped-image-bytes".length
+    );
     expect(within(form).getAllByTestId("admin-product-image")).toHaveLength(3);
 
-    // Second upload: verify Sıfırla resets zoom and pan back to centered 1x square crop
+    // 2. At zoom = 2 on 1200x1800 (cropSize = 600), crop box shrinks to width ~50% & height ~33.33% and drags horizontally & vertically with bounds clamping
     fireEvent.click(within(form).getByTestId("admin-product-add-image"));
     const modal2 = await screen.findByTestId("admin-image-modal");
     const previewPane2 = within(modal2).getByTestId("admin-image-preview-pane");
@@ -743,35 +822,34 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
       within(configPane2).getByTestId("admin-image-file-input"),
       { target: { files: [pngFile] } }
     );
-    const previewImg2 = await within(previewPane2).findByTestId(
-      "admin-image-preview"
-    );
-    fireEvent.load(previewImg2);
+    await within(previewPane2).findByTestId("admin-image-preview");
 
     const cropStage2 = within(previewPane2).getByTestId(
       "admin-image-crop-stage"
     );
+    const cropBox2 = await within(cropStage2).findByTestId(
+      "admin-image-crop-box"
+    );
     const zoomInput2 = within(configPane2).getByTestId("admin-image-zoom");
-    fireEvent.change(zoomInput2, { target: { value: "2" } });
-    fireEvent.pointerDown(cropStage2, {
-      clientX: 200,
-      clientY: 200,
-      button: 0,
-      pointerId: 1,
-    });
-    fireEvent.pointerMove(cropStage2, {
-      clientX: 120,
-      clientY: 120,
-      pointerId: 1,
-    });
-    fireEvent.pointerUp(cropStage2, {
-      clientX: 120,
-      clientY: 120,
-      pointerId: 1,
-    });
 
-    fireEvent.click(within(configPane2).getByTestId("admin-image-crop-reset"));
-    expect(Number(zoomInput2.value)).toBe(1);
+    fireEvent.change(zoomInput2, { target: { value: "2" } });
+    expect(parseFloat(cropBox2.style.width)).toBeCloseTo(50, 1);
+    expect(parseFloat(cropBox2.style.height)).toBeCloseTo(33.33, 1);
+
+    // Clamping to bottom-right bounds: sx <= 600 (50%), sy <= 1200 (66.67%)
+    dragWithPointer(cropBox2, { x: 100, y: 100 }, { x: 600, y: 900 });
+    expect(parseFloat(cropBox2.style.left)).toBeCloseTo(50, 1);
+    expect(parseFloat(cropBox2.style.top)).toBeCloseTo(66.67, 1);
+
+    // Clamping to top-left bounds: sx >= 0 (0%), sy >= 0 (0%)
+    dragWithPointer(cropBox2, { x: 200, y: 300 }, { x: -400, y: -600 });
+    expect(parseFloat(cropBox2.style.left)).toBeCloseTo(0, 1);
+    expect(parseFloat(cropBox2.style.top)).toBeCloseTo(0, 1);
+
+    // Dragging inside bounds (+50px -> sx = 250, +140px -> sy = 700)
+    dragWithPointer(cropBox2, { x: 40, y: 40 }, { x: 90, y: 180 });
+    expect(parseFloat(cropBox2.style.left)).toBeCloseTo(20.83, 1);
+    expect(parseFloat(cropBox2.style.top)).toBeCloseTo(38.89, 1);
 
     fireEvent.click(within(footer2).getByTestId("admin-image-save"));
     await waitFor(() => {
@@ -780,11 +858,278 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
 
     expect(drawImageCalls).toHaveLength(2);
     const [, sx2, sy2, sw2, sh2] = drawImageCalls[1].args;
-    expect(sw2).toBeCloseTo(1200, 0);
-    expect(sh2).toBeCloseTo(1200, 0);
-    expect(sx2).toBeCloseTo(0, 0);
-    expect(sy2).toBeCloseTo(300, 0);
+    expect(sw2).toBeCloseTo(600, 0);
+    expect(sh2).toBeCloseTo(600, 0);
+    expect(sx2).toBeCloseTo(250, 0);
+    expect(sy2).toBeCloseTo(700, 0);
     expect(toBlobCalls[1].mimeType).toBe("image/png");
+  });
+
+  it("applies the 1:1 crop into the preview on Uygula without uploading yet, hides crop box, and uploads the applied cropped Blob on Görseli kaydet", async () => {
+    mockImageSize = { width: 1200, height: 1800 };
+    const fetchMock = mockAdminFetch(
+      createSampleCatalog(),
+      async (url, _options, method) => {
+        if (method === "POST" && url.includes("/api/admin/upload")) {
+          return jsonResponse({
+            path: "klasik-tasarim-urun-01/uygulanmis-k9l8m7.jpeg",
+          });
+        }
+        return null;
+      }
+    );
+    renderEditor("/admin/urunler/101");
+
+    const form = await screen.findByTestId("admin-product-form");
+    fireEvent.click(within(form).getByTestId("admin-product-add-image"));
+
+    const modal = await screen.findByTestId("admin-image-modal");
+    const previewPane = within(modal).getByTestId("admin-image-preview-pane");
+    const configPane = within(modal).getByTestId("admin-image-config-pane");
+    const footer = within(modal).getByTestId("admin-image-modal-footer");
+
+    const jpegFile = new File(["raw-jpeg-source-bytes"], "uygula.jpeg", {
+      type: "image/jpeg",
+    });
+    fireEvent.change(within(configPane).getByTestId("admin-image-file-input"), {
+      target: { files: [jpegFile] },
+    });
+
+    const previewImg = await within(previewPane).findByTestId(
+      "admin-image-preview"
+    );
+    const applyButton = within(configPane).getByTestId(
+      "admin-image-crop-apply"
+    );
+    const cropStage = within(previewPane).getByTestId("admin-image-crop-stage");
+    const cropBox = await within(cropStage).findByTestId(
+      "admin-image-crop-box"
+    );
+    const sourceObjectUrl = previewImg.getAttribute("src");
+
+    dragWithPointer(cropBox, { x: 120, y: 100 }, { x: 120, y: 140 });
+
+    fireEvent.click(applyButton);
+
+    await waitFor(() => {
+      expect(cropStage).toHaveAttribute("data-crop-applied", "true");
+    });
+
+    expect(drawImageCalls).toHaveLength(1);
+    const [, sx, sy, sw, sh, dx, dy, dw, dh] = drawImageCalls[0].args;
+    expect(sw).toBe(sh);
+    expect(sw).toBeCloseTo(1200, 0);
+    expect(sx).toBeCloseTo(0, 0);
+    expect(sy).toBeGreaterThan(300);
+    expect(sy).toBeCloseTo(500, 0);
+    expect(dx).toBe(0);
+    expect(dy).toBe(0);
+    expect(dw).toBe(dh);
+    expect(dw).toBeGreaterThan(0);
+
+    expect(toBlobCalls).toHaveLength(1);
+    expect(toBlobCalls[0].mimeType).toBe("image/jpeg");
+
+    const croppedPreviewUrl = previewImg.getAttribute("src");
+    expect(croppedPreviewUrl).toMatch(/^blob:/);
+    expect(croppedPreviewUrl).not.toBe(sourceObjectUrl);
+    expect(
+      within(modal).queryByTestId("admin-image-crop-box")
+    ).not.toBeInTheDocument();
+    expect(matchingCalls(fetchMock, "POST", "/api/admin/upload")).toHaveLength(
+      0
+    );
+    expect(screen.getByTestId("admin-image-modal")).toBeInTheDocument();
+
+    fireEvent.click(within(footer).getByTestId("admin-image-save"));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    expect(toBlobCalls).toHaveLength(1);
+    const uploads = matchingCalls(fetchMock, "POST", "/api/admin/upload");
+    expect(uploads).toHaveLength(1);
+    const formData = uploads[0][1].body;
+    expect(formData.get("productSlug")).toBe("klasik-tasarim-urun-01");
+    const uploadedBlob = formData.get("file");
+    expect(uploadedBlob).toBeInstanceOf(Blob);
+    expect(uploadedBlob.type).toBe("image/jpeg");
+    expect(uploadedBlob.size).toBe("cropped-image-bytes".length);
+    expect(within(form).getAllByTestId("admin-product-image")).toHaveLength(3);
+  });
+
+  it("resets zoom and re-centers crop box on Sıfırla both before and after Uygula, restoring the original source image and revoking the applied crop URL", async () => {
+    mockImageSize = { width: 1200, height: 1800 };
+    mockAdminFetch(createSampleCatalog());
+    renderEditor("/admin/urunler/101");
+
+    const form = await screen.findByTestId("admin-product-form");
+    fireEvent.click(within(form).getByTestId("admin-product-add-image"));
+
+    const modal = await screen.findByTestId("admin-image-modal");
+    const previewPane = within(modal).getByTestId("admin-image-preview-pane");
+    const configPane = within(modal).getByTestId("admin-image-config-pane");
+    const footer = within(modal).getByTestId("admin-image-modal-footer");
+
+    const webpFile = new File(["webp-reset-source"], "sifirla.webp", {
+      type: "image/webp",
+    });
+    fireEvent.change(within(configPane).getByTestId("admin-image-file-input"), {
+      target: { files: [webpFile] },
+    });
+
+    const previewImg = await within(previewPane).findByTestId(
+      "admin-image-preview"
+    );
+    const cropStage = within(previewPane).getByTestId("admin-image-crop-stage");
+    const cropBoxBefore = await within(cropStage).findByTestId(
+      "admin-image-crop-box"
+    );
+    const zoomInput = within(configPane).getByTestId("admin-image-zoom");
+    const applyButton = within(configPane).getByTestId(
+      "admin-image-crop-apply"
+    );
+    const resetButton = within(configPane).getByTestId(
+      "admin-image-crop-reset"
+    );
+    const originalSourceUrl = previewImg.getAttribute("src");
+
+    // 1. Before Uygula: zoom + drag away from center, then Sıfırla
+    fireEvent.change(zoomInput, { target: { value: "2" } });
+    dragWithPointer(cropBoxBefore, { x: 100, y: 100 }, { x: 150, y: 180 });
+    expect(parseFloat(cropBoxBefore.style.width)).toBeCloseTo(50, 1);
+
+    fireEvent.click(resetButton);
+    expect(Number(zoomInput.value)).toBe(1);
+    expect(cropStage).toHaveAttribute("data-crop-applied", "false");
+    expect(previewImg).toHaveAttribute("src", originalSourceUrl);
+    expectCenteredPortraitCropBox(
+      within(cropStage).getByTestId("admin-image-crop-box")
+    );
+
+    // 2. After Uygula: Sıfırla remains enabled, revokes applied crop URL, restores original source image, and brings back centered crop box
+    fireEvent.change(zoomInput, { target: { value: "2" } });
+    dragWithPointer(
+      within(cropStage).getByTestId("admin-image-crop-box"),
+      { x: 100, y: 100 },
+      { x: 140, y: 170 }
+    );
+    fireEvent.click(applyButton);
+
+    await waitFor(() => {
+      expect(cropStage).toHaveAttribute("data-crop-applied", "true");
+    });
+
+    const appliedCropUrl = previewImg.getAttribute("src");
+    expect(appliedCropUrl).not.toBe(originalSourceUrl);
+    expect(
+      within(modal).queryByTestId("admin-image-crop-box")
+    ).not.toBeInTheDocument();
+    expect(resetButton).not.toBeDisabled();
+
+    fireEvent.click(resetButton);
+
+    const restoredCropBox = await within(cropStage).findByTestId(
+      "admin-image-crop-box"
+    );
+    expect(revokeObjectURLSpy).toHaveBeenCalledWith(appliedCropUrl);
+    expect(previewImg).toHaveAttribute("src", originalSourceUrl);
+    expect(cropStage).toHaveAttribute("data-crop-applied", "false");
+    expect(cropStage).toHaveAttribute("data-crop-enabled", "true");
+    expect(Number(zoomInput.value)).toBe(1);
+    expectCenteredPortraitCropBox(restoredCropBox);
+
+    // Saving after Sıfırla crops the centered 1x square (sx=0, sy=300, sw=1200, sh=1200)
+    const callsBeforeSave = drawImageCalls.length;
+    fireEvent.click(within(footer).getByTestId("admin-image-save"));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    expect(drawImageCalls).toHaveLength(callsBeforeSave + 1);
+    const [, sxFinal, syFinal, swFinal, shFinal] =
+      drawImageCalls[drawImageCalls.length - 1].args;
+    expect(sxFinal).toBeCloseTo(0, 0);
+    expect(syFinal).toBeCloseTo(300, 0);
+    expect(swFinal).toBeCloseTo(1200, 0);
+    expect(shFinal).toBeCloseTo(1200, 0);
+  });
+
+  it("clears applied crop preview back to original source image, hides crop box, and disables zoom, Uygula, and Sıfırla when 1:1 kırp is unchecked", async () => {
+    mockImageSize = { width: 1200, height: 1800 };
+    const fetchMock = mockAdminFetch(createSampleCatalog());
+    renderEditor("/admin/urunler/101");
+
+    const form = await screen.findByTestId("admin-product-form");
+    fireEvent.click(within(form).getByTestId("admin-product-add-image"));
+
+    const modal = await screen.findByTestId("admin-image-modal");
+    const previewPane = within(modal).getByTestId("admin-image-preview-pane");
+    const configPane = within(modal).getByTestId("admin-image-config-pane");
+    const footer = within(modal).getByTestId("admin-image-modal-footer");
+
+    const pngFile = new File(
+      ["original-uncropped-png-data"],
+      "orijinal-kaynak.png",
+      { type: "image/png" }
+    );
+    fireEvent.change(within(configPane).getByTestId("admin-image-file-input"), {
+      target: { files: [pngFile] },
+    });
+
+    const previewImg = await within(previewPane).findByTestId(
+      "admin-image-preview"
+    );
+    const cropStage = within(previewPane).getByTestId("admin-image-crop-stage");
+    await within(cropStage).findByTestId("admin-image-crop-box");
+    const originalSourceUrl = previewImg.getAttribute("src");
+
+    const cropToggle = within(configPane).getByTestId(
+      "admin-image-crop-toggle"
+    );
+    const zoomInput = within(configPane).getByTestId("admin-image-zoom");
+    const applyButton = within(configPane).getByTestId(
+      "admin-image-crop-apply"
+    );
+    const resetButton = within(configPane).getByTestId(
+      "admin-image-crop-reset"
+    );
+
+    fireEvent.click(applyButton);
+    await waitFor(() => {
+      expect(cropStage).toHaveAttribute("data-crop-applied", "true");
+    });
+    const appliedCropUrl = previewImg.getAttribute("src");
+    expect(appliedCropUrl).not.toBe(originalSourceUrl);
+
+    // Unchecking 1:1 kırp clears applied crop preview, restores original source image, hides crop box, and disables zoom/Uygula/Sıfırla
+    fireEvent.click(cropToggle);
+
+    expect(cropToggle).not.toBeChecked();
+    expect(
+      within(modal).queryByTestId("admin-image-crop-box")
+    ).not.toBeInTheDocument();
+    expect(previewImg).toHaveAttribute("src", originalSourceUrl);
+    expect(revokeObjectURLSpy).toHaveBeenCalledWith(appliedCropUrl);
+    expect(cropStage).toHaveAttribute("data-crop-enabled", "false");
+    expect(cropStage).toHaveAttribute("data-crop-applied", "false");
+    expect(zoomInput).toBeDisabled();
+    expect(applyButton).toBeDisabled();
+    expect(resetButton).toBeDisabled();
+
+    // Saving now uploads the original uncropped source File/Blob rather than the discarded crop
+    fireEvent.click(within(footer).getByTestId("admin-image-save"));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    expect(toBlobCalls).toHaveLength(1);
+    const uploads = matchingCalls(fetchMock, "POST", "/api/admin/upload");
+    expect(uploads).toHaveLength(1);
+    const uploadedFile = uploads[0][1].body.get("file");
+    expect(uploadedFile).toBeInstanceOf(Blob);
+    expect(uploadedFile.type).toBe("image/png");
+    expect(uploadedFile.size).toBe("original-uncropped-png-data".length);
   });
 
   it("opens Görseli düzenle on tile overlay click (local /assets/ vs external proxy), replaces images[i] in place, and deletes on Sil without opening modal", async () => {

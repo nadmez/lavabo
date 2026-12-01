@@ -902,4 +902,128 @@ describe("catalog server", () => {
       error: "Dosya 10 MB sınırını aşıyor.",
     });
   });
+
+  it("serves uploaded assets on GET and HEAD /assets/<path> even when serveStatic is false without exposing outside files", async () => {
+    ensureCatalogFile(catalogPath);
+    const catalogContents = fs.readFileSync(catalogPath, "utf8");
+    const spaHtml = "<!doctype html><html><body>spa</body></html>";
+    const nextCalls = [];
+
+    const devMiddleware = createCatalogMiddleware({
+      catalogPath,
+      assetsDir,
+      serveStatic: false,
+    });
+    const devServer = await new Promise((resolve) => {
+      const srv = http.createServer((req, res) => {
+        devMiddleware(req, res, () => {
+          nextCalls.push(req.url);
+          res.writeHead(200, { "Content-Type": "text/html" });
+          res.end(spaHtml);
+        });
+      });
+      srv.listen(0, "127.0.0.1", () => resolve(srv));
+    });
+    fixtureServers.push(devServer);
+    const devPort = devServer.address().port;
+    const devBaseUrl = `http://127.0.0.1:${devPort}`;
+
+    const cookie = await loginAsAdmin(devBaseUrl);
+
+    const jpegBytes = Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0xff,
+      0xd9,
+    ]);
+    const uploadedJpg = await uploadMultipart(devBaseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "yeni-gorsel.jpg",
+      contentType: "image/jpeg",
+      content: jpegBytes,
+    });
+    expect(uploadedJpg.response.status).toBe(200);
+    expect(uploadedJpg.json.path).toMatch(
+      /^ornek-urun\/yeni-gorsel-[a-z0-9]+\.jpg$/
+    );
+
+    const getJpgRes = await fetch(
+      `${devBaseUrl}/assets/${uploadedJpg.json.path}`
+    );
+    expect(getJpgRes.status).toBe(200);
+    expect(getJpgRes.headers.get("content-type")).toBe("image/jpeg");
+    expect(Buffer.from(await getJpgRes.arrayBuffer())).toEqual(jpegBytes);
+
+    const headJpgRes = await fetch(
+      `${devBaseUrl}/assets/${uploadedJpg.json.path}`,
+      { method: "HEAD" }
+    );
+    expect(headJpgRes.status).toBe(200);
+    expect(headJpgRes.headers.get("content-type")).toBe("image/jpeg");
+    expect(Number(headJpgRes.headers.get("content-length"))).toBe(
+      jpegBytes.length
+    );
+    expect(Buffer.from(await headJpgRes.arrayBuffer()).length).toBe(0);
+
+    const webpBytes = Buffer.from("RIFF\x10\x00\x00\x00WEBPVP8 ", "binary");
+    const uploadedWebp = await uploadMultipart(devBaseUrl, {
+      cookie,
+      productSlug: "ornek-urun",
+      filename: "ikinci-gorsel.webp",
+      contentType: "image/webp",
+      content: webpBytes,
+    });
+    expect(uploadedWebp.response.status).toBe(200);
+
+    const getWebpRes = await fetch(
+      `${devBaseUrl}/assets/${uploadedWebp.json.path}`
+    );
+    expect(getWebpRes.status).toBe(200);
+    expect(getWebpRes.headers.get("content-type")).toBe("image/webp");
+    expect(Buffer.from(await getWebpRes.arrayBuffer())).toEqual(webpBytes);
+
+    expect(nextCalls).toEqual([]);
+
+    const missingRes = await fetch(`${devBaseUrl}/assets/missing.jpg`);
+    expect(nextCalls).toContain("/assets/missing.jpg");
+    expect(missingRes.status).toBe(200);
+    expect(missingRes.headers.get("content-type")).toBe("text/html");
+    expect(await missingRes.text()).toBe(spaHtml);
+
+    const rawGet = (rawPath) =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: "127.0.0.1",
+            port: devPort,
+            method: "GET",
+            path: rawPath,
+          },
+          (res) => {
+            const chunks = [];
+            res.on("data", (chunk) => chunks.push(chunk));
+            res.on("end", () =>
+              resolve({
+                statusCode: res.statusCode,
+                headers: res.headers,
+                body: Buffer.concat(chunks).toString("utf8"),
+              })
+            );
+          }
+        );
+        req.on("error", reject);
+        req.end();
+      });
+
+    for (const traversalPath of [
+      "/assets/../catalog.json",
+      "/assets/..%2fcatalog.json",
+    ]) {
+      const traversalRes = await rawGet(traversalPath);
+      expect(traversalRes.headers["content-type"] || "").not.toMatch(
+        /application\/json/i
+      );
+      expect(traversalRes.body).not.toBe(catalogContents);
+      expect(traversalRes.body).not.toContain('"products"');
+    }
+  });
 });

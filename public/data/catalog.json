@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-30T09:30:38.355Z",
+  "version": "2026-12-01T12:17:09.412Z",
   "categories": [
     {
       "id": 328,
@@ -1496,7 +1496,8 @@
         "Barkod": "PBSA692012026"
       },
       "images": [
-        "sarkit-raduslu-kare-davul-lineer-led-aydinlatma-armatur/main.webp"
+        "sarkit-raduslu-kare-davul-lineer-led-aydinlatma-armatur/main.webp",
+        "sarkit-raduslu-kare-davul-lineer-led-aydinlatma-armatur/gallery-05-096a0815.jpg"
       ],
       "attributes": {
         "lineer-urun-boyutu": [
@@ -3864,7 +3865,8 @@
         "Barkod": "PBSA652012026"
       },
       "images": [
-        "sarkit-kare-lineer-led-aydinlatma-armatur/main.webp"
+        "sarkit-kare-lineer-led-aydinlatma-armatur/main.webp",
+        "sarkit-kare-lineer-led-aydinlatma-armatur/gallery-01-f6ebd8f4.jpg"
       ],
       "attributes": {
         "lineer-urun-boyutu": [
@@ -28749,7 +28751,7 @@
     }
   ],
   "siteSettings": {
-    "siteName": "Lavabo Katalog",
+    "siteName": "Deneme Katalog",
     "tagline": "Led avize, plafonyer, lineer aydınlatma, aplik ve masa lambası kategorileri.",
     "metaTitle": "Katalog Sitesi",
     "metaDescription": "Örnek katalog: Parbek sitesinde kullanılan aydınlatma kategorileri.",

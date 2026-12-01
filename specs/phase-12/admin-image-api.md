@@ -15,6 +15,7 @@ Covers server-side image storage and admin HTTP endpoints in `server/catalog-sto
 - `saveUploadedImage` and `POST /api/admin/upload` must accept files with MIME type `image/jpeg` or `image/jpg` and save them with `.jpeg` when `originalName` ends with `.jpeg` (case-insensitive) or `.jpg` otherwise.
 - `saveUploadedImage` must write the uploaded buffer under `<assetsDir>/<kebab-product-slug>/` using a unique filename formatted as `<kebab-stem>-<unique-suffix><extension>`, where `<unique-suffix>` is a non-empty lowercase alphanumeric token so two uploads with identical `originalName` and `productSlug` always produce distinct relative paths and distinct files on disk.
 - `POST /api/admin/upload` must return HTTP `200` with JSON `{ path: "<product-slug>/<unique-filename>" }` matching the file written inside `assetsDir`.
+- `createCatalogMiddleware` must serve existing files inside `assetsDir` on `GET /assets/<relative-path>` (and `HEAD /assets/<relative-path>`) with HTTP `200` and the matching image `Content-Type` even when `serveStatic` is `false` (Vite dev middleware mode), so newly uploaded images are immediately available at `/assets/<path>` without falling through to Vite's SPA HTML fallback before file watchers update.
 - `POST /api/admin/image-from-url` must require an authenticated admin session and return HTTP `200` with the binary image body when given JSON `{ url }` pointing to a reachable `http:` or `https:` URL whose response `Content-Type` (ignoring parameters such as `; charset=...`) is `image/webp`, `image/png`, `image/jpeg`, or `image/jpg`.
 - `POST /api/admin/image-from-url` must set its response `Content-Type` header to the normalized image MIME type (`image/webp`, `image/png`, or `image/jpeg`).
 - `POST /api/admin/image-from-url` must accept valid image responses even when the source URL path has no file extension (for example `https://picsum.photos/seed/ornek/800/800` returning `Content-Type: image/jpeg`).
@@ -37,7 +38,7 @@ Covers server-side image storage and admin HTTP endpoints in `server/catalog-sto
 
 - Server-side image decoding, resizing, or re-encoding (cropping is performed client-side in the admin image modal before uploading to `POST /api/admin/upload`).
 - Automatic deletion of orphaned image files when a single image is removed from `product.images` without deleting the whole product.
-- Any changes to public storefront routes or static `/assets/` file serving.
+- Any changes to public storefront routes.
 
 ## Context / notes
 
