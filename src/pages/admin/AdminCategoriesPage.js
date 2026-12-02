@@ -144,7 +144,7 @@ export default function AdminCategoriesPage() {
     }
   }
 
-  if (isPending) return <p>Yükleniyor...</p>;
+  if (isPending) return <p>Yükleniyor…</p>;
   if (isError) return <p role="alert">{error.message}</p>;
 
   return (

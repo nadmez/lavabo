@@ -18,7 +18,7 @@ export default function AdminSettingsPage() {
     save,
   } = useAdminSettingsForm();
 
-  if (isPending || !form) return <p>Yükleniyor...</p>;
+  if (isPending || !form) return <p>Yükleniyor…</p>;
   if (isError) return <p role="alert">{error.message}</p>;
 
   return (
@@ -39,6 +39,8 @@ export default function AdminSettingsPage() {
           {label}
           <input
             data-testid={`admin-setting-${key}`}
+            name={key}
+            autoComplete="off"
             value={form[key]}
             onChange={(event) =>
               setForm((current) => ({ ...current, [key]: event.target.value }))
@@ -55,7 +57,7 @@ export default function AdminSettingsPage() {
           onChange={(event) =>
             setForm((current) => ({ ...current, currency: event.target.value }))
           }
-          className={fieldClass}
+          className={`${fieldClass} text-stone-900`}
         >
           {SETTINGS_CURRENCIES.map((currency) => (
             <option key={currency} value={currency}>

@@ -48,7 +48,7 @@ export default function ProductCard({
             src={resolveAssetUrl(product.images?.[0])}
             alt={product.name}
             onError={handleImageError}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+            className="h-full w-full object-cover motion-safe:transition motion-safe:duration-300 motion-safe:group-hover:scale-105"
           />
           <div className="absolute top-2.5 left-2.5">
             {isInStock ? (

@@ -367,7 +367,7 @@ describe("admin attributes modal", () => {
       () => new Promise(() => {})
     );
     const first = renderPage(<AdminAttributesPage />);
-    expect(screen.getByText("Yükleniyor...")).toBeInTheDocument();
+    expect(screen.getByText("Yükleniyor…")).toBeInTheDocument();
     first.unmount();
     vi.restoreAllMocks();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(

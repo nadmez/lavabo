@@ -187,7 +187,7 @@ describe("HeaderSearch and Header live search integration", () => {
     expect(input).toHaveAttribute("aria-label", "Ürün veya stok kodu ara");
     expect(input).toHaveAttribute(
       "placeholder",
-      "Aradığınız ürünleri görmek için yazmaya başlayın..."
+      "Aradığınız ürünleri görmek için yazmaya başlayın…"
     );
 
     const trigger = within(form).getByTestId("header-search-trigger");

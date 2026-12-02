@@ -163,10 +163,10 @@ export default function SearchResultsPage() {
             type="search"
             data-testid="search-page-input"
             aria-label="Arama terimi"
-            placeholder="Ürün adı veya stok kodu..."
+            placeholder="Ürün adı veya stok kodu…"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-500 focus:outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus-visible:ring-2 focus-visible:ring-stone-900 focus-visible:outline-none"
           />
           <button
             type="submit"

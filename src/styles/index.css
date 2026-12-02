@@ -6,6 +6,15 @@
   --color-brand-dark: #18181b;
 }
 
+button,
+a,
+input,
+select,
+textarea,
+[role="button"] {
+  touch-action: manipulation;
+}
+
 .hide-search-cancel {
   -webkit-appearance: textfield;
   appearance: textfield;

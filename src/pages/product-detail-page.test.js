@@ -453,7 +453,7 @@ describe("ProductGallery component", () => {
     );
   });
 
-  it("opens full-screen lightbox via gallery-lightbox-open or gallery-main-image, cycles images with wrap-around when images.length > 1, and closes on close button, backdrop click, or Escape", () => {
+  it("opens full-screen lightbox via gallery-lightbox-open, cycles images with wrap-around when images.length > 1, and closes on close button, backdrop click, or Escape", () => {
     render(
       <ProductGallery
         product={multiImageProduct}
@@ -512,8 +512,7 @@ describe("ProductGallery component", () => {
     fireEvent.click(closeBtn);
     expect(screen.queryByTestId("gallery-lightbox")).not.toBeInTheDocument();
 
-    // Open via clicking gallery-main-image and close via backdrop
-    fireEvent.click(screen.getByTestId("gallery-main-image"));
+    fireEvent.click(screen.getByTestId("gallery-lightbox-open"));
     expect(screen.getByTestId("gallery-lightbox")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("lightbox-backdrop"));
     expect(screen.queryByTestId("gallery-lightbox")).not.toBeInTheDocument();
@@ -746,7 +745,7 @@ describe("ProductDetailPage integrated in App on /urun/:slug", () => {
     });
 
     const loadingWrapper = screen.getByTestId("product-detail-placeholder");
-    expect(loadingWrapper).toHaveTextContent("Yükleniyor...");
+    expect(loadingWrapper).toHaveTextContent("Yükleniyor…");
     expect(loadingWrapper).toHaveTextContent("pablo-kare-plafonyer-led-avize");
     unmountLoading();
 

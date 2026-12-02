@@ -123,12 +123,10 @@ export default function ProductGallery({
           src={resolveAssetUrl(activeImage)}
           alt={productName}
           onError={handleImageError}
-          onClick={() => setIsLightboxOpen(true)}
-          style={{
-            transformOrigin: zoomOrigin,
-            transform: isZoomed ? "scale(1.6)" : "scale(1)",
-          }}
-          className="h-full w-full cursor-zoom-in object-cover transition-transform duration-150"
+          style={{ transformOrigin: zoomOrigin }}
+          className={`h-full w-full cursor-zoom-in object-cover motion-safe:transition-transform motion-safe:duration-150 ${
+            isZoomed ? "motion-safe:scale-[1.6]" : "motion-safe:scale-100"
+          }`}
         />
 
         <button
@@ -177,12 +175,15 @@ export default function ProductGallery({
           aria-modal="true"
           aria-label="Ürün görseli tam ekran"
           data-testid="gallery-lightbox"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain p-4"
         >
-          <div
+          <button
+            type="button"
             data-testid="lightbox-backdrop"
+            aria-label="Kapat"
+            tabIndex={-1}
             onClick={() => setIsLightboxOpen(false)}
-            className="fixed inset-0 bg-stone-950/80 backdrop-blur-xs"
+            className="fixed inset-0 border-0 bg-stone-950/80 p-0 backdrop-blur-xs"
           />
 
           <div className="relative z-10 flex max-h-[90vh] max-w-4xl items-center justify-center">

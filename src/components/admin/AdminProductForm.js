@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import {
   BetweenHorizontalStart,
@@ -174,7 +174,18 @@ export default function AdminProductForm({
   const [message, setMessage] = useState("");
   const [imageModal, setImageModal] = useState(null);
   const descriptionRef = useRef(null);
+  const initialFormSnapshot = useRef(JSON.stringify(form));
   const isNew = currentId === null;
+
+  useEffect(() => {
+    function warnBeforeUnload(event) {
+      if (JSON.stringify(form) === initialFormSnapshot.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [form]);
 
   const product =
     productId == null
@@ -295,7 +306,7 @@ export default function AdminProductForm({
     }
   }
 
-  if (!catalog) return <p>Yükleniyor...</p>;
+  if (!catalog) return <p>Yükleniyor…</p>;
   if (productId != null && !product && currentId === productId)
     return <p>Ürün bulunamadı.</p>;
 
@@ -332,6 +343,9 @@ export default function AdminProductForm({
             Kısa ad
             <input
               data-testid="admin-product-slug"
+              name="slug"
+              autoComplete="off"
+              spellCheck={false}
               value={form.slug}
               onChange={(event) => {
                 setSlugTouched(true);
@@ -343,6 +357,9 @@ export default function AdminProductForm({
           <label className="block text-sm font-medium">
             Stok kodu
             <input
+              name="sku"
+              autoComplete="off"
+              spellCheck={false}
               value={form.sku}
               onChange={(event) => patch({ sku: event.target.value })}
               className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 font-normal"

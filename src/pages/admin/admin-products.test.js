@@ -316,7 +316,7 @@ describe("admin products page", () => {
     const row = await screen.findByTestId(
       "admin-product-row-klasik-tasarim-urun-01"
     );
-    expect(row).toHaveClass("cursor-pointer", "hover:bg-stone-100");
+    expect(row).toHaveClass("hover:bg-stone-100");
     fireEvent.click(within(row).getByRole("button", { name: "Sil" }));
     expect(await screen.findByRole("alertdialog")).toHaveClass("admin-pointer");
     expect(screen.getByTestId("location-path")).toHaveTextContent(
@@ -333,7 +333,7 @@ describe("admin products page", () => {
       () => new Promise(() => {})
     );
     const first = renderPage(<AdminProductsPage />);
-    expect(screen.getByText("Yükleniyor...")).toBeInTheDocument();
+    expect(screen.getByText("Yükleniyor…")).toBeInTheDocument();
     first.unmount();
     vi.restoreAllMocks();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(

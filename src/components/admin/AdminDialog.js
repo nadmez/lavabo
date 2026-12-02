@@ -26,7 +26,7 @@ export default function AdminDialog({
         <Dialog.Overlay className="fixed inset-0 bg-stone-950/60" />
         <Dialog.Content
           aria-describedby={undefined}
-          className={`admin-pointer fixed left-1/2 top-1/2 max-h-[90vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded bg-white p-6 shadow-lg ${width}`}
+          className={`admin-pointer fixed top-1/2 left-1/2 max-h-[90vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded bg-white p-6 shadow-lg ${width}`}
         >
           <div className="mb-4 flex items-center justify-between gap-3">
             <Dialog.Title className="text-lg font-semibold">

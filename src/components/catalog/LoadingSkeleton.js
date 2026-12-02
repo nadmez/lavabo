@@ -12,7 +12,7 @@ export function LoadingSkeleton({ count = 6, variant = "grid" }) {
       data-variant={variant}
       className="space-y-4"
     >
-      <p className="text-sm text-stone-600">Yükleniyor...</p>
+      <p className="text-sm text-stone-600">Yükleniyor…</p>
       <div
         className={
           variant === "detail"

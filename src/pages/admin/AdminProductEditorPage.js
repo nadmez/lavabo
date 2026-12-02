@@ -29,7 +29,7 @@ export default function AdminProductEditorPage() {
 
   let page = null;
   if (isPending) {
-    page = <p>Yükleniyor...</p>;
+    page = <p>Yükleniyor…</p>;
   } else if (isError) {
     page = <p role="alert">{error.message}</p>;
   } else if (!isNew && !product) {

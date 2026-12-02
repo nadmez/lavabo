@@ -138,7 +138,7 @@ export default function AdminAttributesPage() {
     }
   }
 
-  if (isPending) return <p>Yükleniyor...</p>;
+  if (isPending) return <p>Yükleniyor…</p>;
   if (isError) return <p role="alert">{error.message}</p>;
 
   const attributes = catalog.attributes || [];

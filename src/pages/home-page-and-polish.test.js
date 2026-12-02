@@ -593,13 +593,13 @@ describe("usePageMeta hook and route-level metadata updates", () => {
 });
 
 describe("LoadingSkeleton component and page loading / retryable error states", () => {
-  it("renders catalog-loading-skeleton with aria-busy='true', data-variant, 'Yükleniyor...', and clamps count to >= 1", () => {
+  it("renders catalog-loading-skeleton with aria-busy='true', data-variant, 'Yükleniyor…', and clamps count to >= 1", () => {
     const { rerender } = render(<LoadingSkeleton />);
 
     const skeleton = screen.getByTestId("catalog-loading-skeleton");
     expect(skeleton).toHaveAttribute("aria-busy", "true");
     expect(skeleton).toHaveAttribute("data-variant", "grid");
-    expect(within(skeleton).getByText("Yükleniyor...")).toBeInTheDocument();
+    expect(within(skeleton).getByText("Yükleniyor…")).toBeInTheDocument();
     expect(within(skeleton).getAllByTestId("skeleton-card")).toHaveLength(6);
 
     rerender(<LoadingSkeleton count={4} variant="detail" />);
@@ -644,7 +644,7 @@ describe("LoadingSkeleton component and page loading / retryable error states", 
       initialEntries: ["/kategori/led-avizeler"],
     });
     expect(screen.getByTestId("catalog-loading-skeleton")).toBeInTheDocument();
-    expect(screen.getByText("Yükleniyor...")).toBeInTheDocument();
+    expect(screen.getByText("Yükleniyor…")).toBeInTheDocument();
     unmountListing();
 
     // 3. "/urun/:slug"

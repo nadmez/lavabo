@@ -694,7 +694,7 @@ export default function AdminImageModal({
                   <ImagePlus className="h-8 w-8 text-stone-400" />
                   <p>
                     {isLoadingSource
-                      ? "Görsel yükleniyor..."
+                      ? "Görsel yükleniyor…"
                       : "Önizleme için bilgisayarınızdan bir görsel seçin veya URL'den yükleyin."}
                   </p>
                 </div>

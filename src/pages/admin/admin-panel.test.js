@@ -81,9 +81,9 @@ describe("admin login", () => {
     );
   });
 
-  it("focuses the password field when the login view loads", () => {
+  it("leaves focus off the password field when the login view loads", () => {
     renderPage(<AdminLoginPage />);
-    expect(screen.getByTestId("admin-password")).toHaveFocus();
+    expect(screen.getByTestId("admin-password")).not.toHaveFocus();
   });
 
   it("shows a Turkish login error when the password is rejected", async () => {
@@ -195,7 +195,7 @@ describe("admin dashboard", () => {
       () => new Promise(() => {})
     );
     renderPage(<AdminDashboardPage />);
-    expect(screen.getByText("Yükleniyor...")).toBeInTheDocument();
+    expect(screen.getByText("Yükleniyor…")).toBeInTheDocument();
     expect(
       screen.queryByTestId("admin-metric-products")
     ).not.toBeInTheDocument();

@@ -669,7 +669,7 @@ describe("src/App.js temporary debug listing routes", () => {
     expect(listEl).not.toHaveTextContent("Şık RGB Masa Lambası");
   });
 
-  it("shows 'Yükleniyor...' while the catalog query is pending", () => {
+  it("shows 'Yükleniyor…' while the catalog query is pending", () => {
     vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise(() => {}));
     const queryClient = createTestQueryClient();
 
@@ -681,7 +681,7 @@ describe("src/App.js temporary debug listing routes", () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getByText(/Yükleniyor\.\.\./i)).toBeInTheDocument();
+    expect(screen.getByText("Yükleniyor…")).toBeInTheDocument();
   });
 
   it("renders role='alert' when the catalog query rejects", async () => {

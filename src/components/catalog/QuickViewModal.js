@@ -6,7 +6,7 @@ import { formatCatalogPriceRange } from "@/utils/format-price";
 import { handleImageError, resolveAssetUrl } from "@/utils/image-url";
 
 const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export default function QuickViewModal({
   isOpen = false,
@@ -108,13 +108,16 @@ export default function QuickViewModal({
       data-testid="quick-view-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
     >
-      <div
+      <button
+        type="button"
         data-testid="quick-view-backdrop"
+        aria-label="Hızlı görünümü kapat"
+        tabIndex={-1}
         onClick={() => onClose?.()}
-        className="fixed inset-0 bg-stone-950/60 backdrop-blur-xs"
+        className="fixed inset-0 border-0 bg-stone-950/60 p-0 backdrop-blur-xs"
       />
 
-      <div className="relative z-10 max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl">
+      <div className="relative z-10 max-h-[90vh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-xl bg-white p-6 shadow-2xl">
         <div className="mb-4 flex items-center justify-end">
           <button
             ref={closeBtnRef}

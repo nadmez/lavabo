@@ -17,7 +17,7 @@ export default function Layout() {
         id="layout-main"
         data-testid="layout-main"
         tabIndex={-1}
-        className="flex-1"
+        className="flex-1 scroll-mt-4"
       >
         <Outlet />
       </main>

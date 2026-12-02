@@ -38,7 +38,7 @@ export default function AdminAuthGate({ children }) {
         data-testid="admin-auth-loading"
         className="p-8 text-sm text-stone-600"
       >
-        Yükleniyor...
+        Yükleniyor…
       </p>
     );
   }

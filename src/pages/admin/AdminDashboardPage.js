@@ -63,7 +63,7 @@ export default function AdminDashboardPage() {
     }
   }
 
-  if (isPending) return <p>Yükleniyor...</p>;
+  if (isPending) return <p>Yükleniyor…</p>;
   if (isError) {
     return (
       <p role="alert" className="text-red-700">

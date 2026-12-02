@@ -7,6 +7,7 @@ import { normalizeTurkishSearch } from "@/data/catalog-query";
 import AdminConfirmDialog from "@/components/admin/AdminConfirmDialog";
 import IconButton from "@/components/admin/IconButton";
 import { StockBadge } from "@/components/admin/AdminChip";
+import { formatCatalogPrice } from "@/utils/format-price";
 
 export default function AdminProductsPage() {
   const navigate = useNavigate();
@@ -75,7 +76,7 @@ export default function AdminProductsPage() {
     }
   }
 
-  if (isPending) return <p>Yükleniyor...</p>;
+  if (isPending) return <p>Yükleniyor…</p>;
   if (isError) return <p role="alert">{error.message}</p>;
 
   return (
@@ -158,17 +159,21 @@ export default function AdminProductsPage() {
               <tr
                 key={product.id}
                 data-testid={`admin-product-row-${product.slug}`}
-                onClick={() => navigate(`/admin/urunler/${product.id}`)}
-                className="cursor-pointer border-t border-stone-100 hover:bg-stone-100"
+                className="border-t border-stone-100 hover:bg-stone-100"
               >
                 <td className="px-3 py-2 align-top font-medium break-words whitespace-normal">
-                  {product.name}
+                  <Link
+                    to={`/admin/urunler/${product.id}`}
+                    className="break-words whitespace-normal hover:underline"
+                  >
+                    {product.name}
+                  </Link>
                 </td>
                 <td className="px-3 py-2 align-top">{product.sku}</td>
                 <td className="px-3 py-2 align-top">
                   {product.priceMin === product.priceMax
-                    ? product.priceMin
-                    : `${product.priceMin} – ${product.priceMax}`}
+                    ? formatCatalogPrice(product.priceMin, catalog)
+                    : `${formatCatalogPrice(product.priceMin, catalog)} – ${formatCatalogPrice(product.priceMax, catalog)}`}
                 </td>
                 <td className="px-3 py-2 align-top">
                   <StockBadge inStock={product.inStock === true} />
@@ -185,10 +190,7 @@ export default function AdminProductsPage() {
                     </span>
                   ) : null}
                 </td>
-                <td
-                  className="px-3 py-2 text-right align-top"
-                  onClick={(event) => event.stopPropagation()}
-                >
+                <td className="px-3 py-2 text-right align-top">
                   <div className="flex justify-end gap-1">
                     <Link
                       to={`/admin/urunler/${product.id}`}

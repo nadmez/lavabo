@@ -25,7 +25,7 @@ export default function AdminShowcasePage() {
     }));
   }
 
-  if (isPending || !form) return <p>Yükleniyor...</p>;
+  if (isPending || !form) return <p>Yükleniyor…</p>;
   if (isError) return <p role="alert">{error.message}</p>;
 
   return (

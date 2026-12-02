@@ -43,7 +43,6 @@ export default function AdminLoginPage({ onSuccess }) {
             onChange={(event) => setPassword(event.target.value)}
             className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
             autoComplete="current-password"
-            autoFocus
           />
         </label>
         {error ? (
@@ -61,7 +60,7 @@ export default function AdminLoginPage({ onSuccess }) {
           disabled={pending}
           className="mt-5 w-full rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-60"
         >
-          {pending ? "Giriş yapılıyor..." : "Giriş yap"}
+          {pending ? "Giriş yapılıyor…" : "Giriş yap"}
         </button>
       </form>
     </div>

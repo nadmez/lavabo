@@ -128,11 +128,11 @@ function HeaderSearchField({ catalog, isError, error, onRetry }) {
           type="search"
           data-testid="header-search-input"
           aria-label="Ürün veya stok kodu ara"
-          placeholder="Aradığınız ürünleri görmek için yazmaya başlayın..."
+          placeholder="Aradığınız ürünleri görmek için yazmaya başlayın…"
           value={value}
           onChange={handleChange}
           onFocus={handleFocus}
-          className="hide-search-cancel h-[42px] w-72 rounded-full border border-[rgba(0,0,0,0.106)] bg-white pr-9 pl-4 text-sm text-[#333] outline-none placeholder:text-[#767676]"
+          className="hide-search-cancel h-[42px] w-72 rounded-full border border-[rgba(0,0,0,0.106)] bg-white pr-9 pl-4 text-sm text-[#333] placeholder:text-[#767676] focus-visible:ring-2 focus-visible:ring-stone-900 focus-visible:outline-none"
         />
 
         {trimmedQuery.length > 0 ? (

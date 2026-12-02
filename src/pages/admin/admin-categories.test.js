@@ -411,7 +411,7 @@ describe("admin categories modal", () => {
       () => new Promise(() => {})
     );
     const { unmount } = renderPage(<AdminCategoriesPage />);
-    expect(screen.getByText("Yükleniyor...")).toBeInTheDocument();
+    expect(screen.getByText("Yükleniyor…")).toBeInTheDocument();
     unmount();
     vi.restoreAllMocks();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(

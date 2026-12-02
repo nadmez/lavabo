@@ -81,7 +81,7 @@ export default function ListingToolbar({
           aria-label="Sıralama"
           value={sort}
           onChange={(event) => onSortChange?.(event.target.value)}
-          className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-800 focus:border-stone-500 focus:outline-none"
+          className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-900 focus-visible:ring-2 focus-visible:ring-stone-900 focus-visible:outline-none"
         >
           {SORT_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>

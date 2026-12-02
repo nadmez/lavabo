@@ -5,7 +5,7 @@ export default function AdminMenuCategoriesPage() {
   const { catalog, isPending, isError, error, form, setForm, message, save } =
     useAdminSettingsForm();
 
-  if (isPending || !form) return <p>Yükleniyor...</p>;
+  if (isPending || !form) return <p>Yükleniyor…</p>;
   if (isError) return <p role="alert">{error.message}</p>;
 
   return (

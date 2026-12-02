@@ -50,7 +50,7 @@ function MobileDrawerContent({
         aria-modal="true"
         aria-label="Mobil menü"
         data-testid="mobile-menu-drawer"
-        className="relative z-10 flex h-full w-80 max-w-full flex-col overflow-y-auto bg-white p-6 shadow-xl"
+        className="relative z-10 flex h-full w-80 max-w-full flex-col overflow-y-auto overscroll-contain bg-white p-6 shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-stone-200 pb-4">
           <span className="text-lg font-bold tracking-tight text-stone-900">
