@@ -174,18 +174,18 @@ export default function AdminProductForm({
   const [message, setMessage] = useState("");
   const [imageModal, setImageModal] = useState(null);
   const descriptionRef = useRef(null);
-  const initialFormSnapshot = useRef(JSON.stringify(form));
+  const [initialFormSnapshot] = useState(() => JSON.stringify(form));
   const isNew = currentId === null;
 
   useEffect(() => {
     function warnBeforeUnload(event) {
-      if (JSON.stringify(form) === initialFormSnapshot.current) return;
+      if (JSON.stringify(form) === initialFormSnapshot) return;
       event.preventDefault();
       event.returnValue = "";
     }
     window.addEventListener("beforeunload", warnBeforeUnload);
     return () => window.removeEventListener("beforeunload", warnBeforeUnload);
-  }, [form]);
+  }, [form, initialFormSnapshot]);
 
   const product =
     productId == null
@@ -432,33 +432,33 @@ export default function AdminProductForm({
                   alt=""
                   className="h-28 w-28 rounded-md border border-stone-200 object-cover"
                 />
-                <div
+                <button
+                  type="button"
+                  aria-label="Görseli düzenle"
+                  disabled={!productSlug}
                   onClick={() => {
-                    if (!productSlug) return;
                     setImageModal({
                       mode: "edit",
                       index,
                       initialImage: image,
                     });
                   }}
-                  className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-md bg-stone-950/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                  className="absolute inset-0 cursor-pointer rounded-md bg-stone-950/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed"
+                />
+                <button
+                  type="button"
+                  aria-label="Sil"
+                  onClick={() => {
+                    patch({
+                      images: form.images.filter(
+                        (_, imageIndex) => imageIndex !== index
+                      ),
+                    });
+                  }}
+                  className="absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-white/20"
                 >
-                  <button
-                    type="button"
-                    aria-label="Sil"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      patch({
-                        images: form.images.filter(
-                          (_, imageIndex) => imageIndex !== index
-                        ),
-                      });
-                    }}
-                    className="rounded-full p-1.5 text-white transition-colors hover:bg-white/20"
-                  >
-                    <Trash2 className="h-5 w-5" />
-                  </button>
-                </div>
+                  <Trash2 className="h-5 w-5" />
+                </button>
               </div>
               <div className="mt-1 flex flex-col text-xs">
                 <button
@@ -524,6 +524,7 @@ export default function AdminProductForm({
         {form.highlights.map((highlight, index) => (
           <div key={index} className="flex gap-2">
             <input
+              aria-label="Öne çıkan"
               value={highlight}
               onChange={(event) =>
                 patch({
@@ -617,6 +618,7 @@ export default function AdminProductForm({
         ) : (
           <textarea
             ref={descriptionRef}
+            aria-label="Açıklama"
             value={form.descriptionHtml}
             onChange={(event) => patch({ descriptionHtml: event.target.value })}
             rows={8}

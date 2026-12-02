@@ -394,7 +394,10 @@ describe("admin categories modal", () => {
     renderPage(<AdminCategoriesPage />);
     await screen.findByText("Klasik Seri");
     const row = categoryRow("Klasik Seri");
-    expect(row).toHaveClass("cursor-pointer", "hover:bg-stone-100");
+    expect(row).toHaveClass("hover:bg-stone-100");
+    expect(
+      within(row).getByRole("button", { name: /Klasik Seri/ })
+    ).toHaveClass("cursor-pointer");
     fireEvent.click(within(row).getByRole("button", { name: "Sil" }));
     expect(await screen.findByRole("alertdialog")).toHaveClass("admin-pointer");
     expect(screen.queryByTestId("admin-category-form")).not.toBeInTheDocument();

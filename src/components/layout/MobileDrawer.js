@@ -40,10 +40,13 @@ function MobileDrawerContent({
 
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
-      <div
+      <button
+        type="button"
         data-testid="mobile-menu-backdrop"
+        aria-label="Menüyü kapat"
+        tabIndex={-1}
         onClick={() => onClose?.()}
-        className="fixed inset-0 bg-stone-900/50 backdrop-blur-xs"
+        className="fixed inset-0 border-0 bg-stone-900/50 p-0 backdrop-blur-xs"
       />
       <div
         role="dialog"

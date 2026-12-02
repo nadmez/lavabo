@@ -41,10 +41,13 @@ export default function MobileFilterDrawer({
       data-testid="mobile-filter-drawer"
       className="fixed inset-0 z-50 flex lg:hidden"
     >
-      <div
+      <button
+        type="button"
         data-testid="mobile-filter-backdrop"
+        aria-label="Filtreleri kapat"
+        tabIndex={-1}
         onClick={() => onClose?.()}
-        className="fixed inset-0 bg-black/40"
+        className="fixed inset-0 border-0 bg-black/40 p-0"
       />
       <div className="relative z-10 flex h-full w-80 max-w-full flex-col overflow-y-auto bg-white p-4 shadow-xl">
         <div className="mb-4 flex items-center justify-between border-b border-stone-200 pb-3">

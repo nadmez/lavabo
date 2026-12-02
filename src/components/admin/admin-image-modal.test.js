@@ -1169,10 +1169,9 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     expect(initialTiles).toHaveLength(2);
 
     // Edit tile 0 (relative local path): loads from /assets/..., does NOT call image-from-url, replaces index 0 in place
-    const tile0Overlay = within(initialTiles[0]).getByRole("button", {
-      name: "Sil",
-    }).parentElement;
-    fireEvent.click(tile0Overlay);
+    fireEvent.click(
+      within(initialTiles[0]).getByRole("button", { name: "Görseli düzenle" })
+    );
 
     const editModal0 = await screen.findByTestId("admin-image-modal");
     expect(editModal0).toHaveAttribute("role", "dialog");
@@ -1223,10 +1222,11 @@ describe("AdminImageModal and AdminProductForm image workflow", () => {
     ).toHaveLength(0);
 
     // Edit tile 1 (external http(s) URL): proxies through POST /api/admin/image-from-url and replaces index 1 in place
-    const tile1Overlay = within(tilesAfterEdit0[1]).getByRole("button", {
-      name: "Sil",
-    }).parentElement;
-    fireEvent.click(tile1Overlay);
+    fireEvent.click(
+      within(tilesAfterEdit0[1]).getByRole("button", {
+        name: "Görseli düzenle",
+      })
+    );
 
     const editModal1 = await screen.findByTestId("admin-image-modal");
     expect(

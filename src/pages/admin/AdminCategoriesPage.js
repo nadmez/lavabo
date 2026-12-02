@@ -182,20 +182,20 @@ export default function AdminCategoriesPage() {
         {visibleRows.map(({ category, depth }) => (
           <li
             key={category.id}
-            onClick={() => editCategory(category)}
-            className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 hover:bg-stone-100"
+            className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-stone-100"
             style={{ paddingLeft: `${16 + depth * 20}px` }}
           >
-            <div>
+            <button
+              type="button"
+              onClick={() => editCategory(category)}
+              className="min-w-0 flex-1 cursor-pointer text-left"
+            >
               <p className="font-medium">{category.name}</p>
               <p className="text-xs text-stone-500">{category.slug}</p>
-            </div>
+            </button>
             <div className="flex items-center gap-2">
               <AdminChip>{`${category.count} ürün`}</AdminChip>
-              <div
-                className="flex items-center gap-2"
-                onClick={(event) => event.stopPropagation()}
-              >
+              <div className="flex items-center gap-2">
                 <IconButton
                   label="Düzenle"
                   onClick={() => editCategory(category)}

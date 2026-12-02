@@ -1,4 +1,11 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { adminFetch } from "@/admin/api";
 import AdminLoginPage from "@/pages/admin/AdminLoginPage";
 
@@ -27,10 +34,11 @@ export default function AdminAuthGate({ children }) {
     };
   }, []);
 
-  async function logout() {
+  const logout = useCallback(async () => {
     await adminFetch("/api/admin/logout", { method: "POST", body: {} });
     setStatus("out");
-  }
+  }, []);
+  const authValue = useMemo(() => ({ logout }), [logout]);
 
   if (status === "loading") {
     return (
@@ -48,7 +56,7 @@ export default function AdminAuthGate({ children }) {
   }
 
   return (
-    <AdminAuthContext.Provider value={{ logout }}>
+    <AdminAuthContext.Provider value={authValue}>
       {children}
     </AdminAuthContext.Provider>
   );

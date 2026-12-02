@@ -228,12 +228,8 @@ describe("admin product editor page", () => {
     const remove = within(tile).getByRole("button", { name: "Sil" });
     expect(remove).not.toHaveTextContent(/\S/);
     expect(remove.querySelector("svg")).toHaveClass("lucide-trash-2");
-    expect(remove.parentElement).toHaveClass(
+    expect(remove).toHaveClass(
       "absolute",
-      "inset-0",
-      "flex",
-      "items-center",
-      "justify-center",
       "opacity-0",
       "group-hover:opacity-100"
     );

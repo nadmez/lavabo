@@ -131,7 +131,9 @@ export default function AdminImageModal({
   const imgRef = useRef(null);
   const dragRef = useRef(null);
 
-  openRef.current = open;
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
 
   function revokeSourceObjectUrl() {
     const current = sourceObjectUrlRef.current;
@@ -155,23 +157,25 @@ export default function AdminImageModal({
   }
 
   function createSourceObjectUrl(blob) {
-    revokeSourceObjectUrl();
-    if (typeof URL.createObjectURL === "function") {
-      const nextUrl = URL.createObjectURL(blob);
-      sourceObjectUrlRef.current = nextUrl;
-      return nextUrl;
+    const previousUrl = sourceObjectUrlRef.current;
+    if (previousUrl && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(previousUrl);
     }
-    return "";
+    if (typeof URL.createObjectURL !== "function") return "";
+    const nextUrl = URL.createObjectURL(blob);
+    sourceObjectUrlRef.current = nextUrl;
+    return nextUrl;
   }
 
   function createAppliedObjectUrl(blob) {
-    revokeAppliedObjectUrl();
-    if (typeof URL.createObjectURL === "function") {
-      const nextUrl = URL.createObjectURL(blob);
-      appliedObjectUrlRef.current = nextUrl;
-      return nextUrl;
+    const previousUrl = appliedObjectUrlRef.current;
+    if (previousUrl && typeof URL.revokeObjectURL === "function") {
+      URL.revokeObjectURL(previousUrl);
     }
-    return "";
+    if (typeof URL.createObjectURL !== "function") return "";
+    const nextUrl = URL.createObjectURL(blob);
+    appliedObjectUrlRef.current = nextUrl;
+    return nextUrl;
   }
 
   function clearAppliedCrop() {
@@ -353,12 +357,12 @@ export default function AdminImageModal({
     try {
       const file = await adminFetchImageFromUrl(validation.url);
       if (requestSeqRef.current !== reqId || !openRef.current) return;
-      setIsLoadingSource(false);
       applyLoadedFile(file);
     } catch (err) {
       if (requestSeqRef.current !== reqId || !openRef.current) return;
-      setIsLoadingSource(false);
       setError(err.message || "Görsel bağlantıdan alınamadı.");
+    } finally {
+      if (requestSeqRef.current === reqId) setIsLoadingSource(false);
     }
   }
 

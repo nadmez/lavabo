@@ -94,6 +94,7 @@ export default function AdminProductsPage() {
       <div className="flex flex-wrap gap-2">
         <input
           data-testid="admin-product-search"
+          aria-label="Ad veya stok kodu"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Ad veya stok kodu"
@@ -101,6 +102,7 @@ export default function AdminProductsPage() {
         />
         <select
           data-testid="admin-product-category-filter"
+          aria-label="Kategori"
           value={categoryId}
           onChange={(event) => setCategoryId(event.target.value)}
           className="rounded-md border border-stone-300 px-3 py-2 text-sm"
@@ -114,6 +116,7 @@ export default function AdminProductsPage() {
         </select>
         <select
           data-testid="admin-product-stock-filter"
+          aria-label="Stok"
           value={stock}
           onChange={(event) => setStock(event.target.value)}
           className="rounded-md border border-stone-300 px-3 py-2 text-sm"
