@@ -653,9 +653,48 @@ export function createCatalogMiddleware(options) {
     distDir = null,
   } = options;
 
+  const parsedCorsOrigins = (process.env.CORS_ORIGIN || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const corsOrigins =
+    parsedCorsOrigins.length > 0
+      ? parsedCorsOrigins
+      : ["http://localhost:5173"];
+
+  function corsHeaders(req) {
+    const origin = req.headers.origin;
+    if (!origin || !corsOrigins.includes(origin)) return {};
+    return {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      Vary: "Origin",
+      "Access-Control-Expose-Headers": "X-Image-Filename",
+    };
+  }
+
   return function catalogMiddleware(req, res, next) {
     const requestUrl = new URL(req.url || "/", "http://localhost");
     const pathname = decodeURIComponent(requestUrl.pathname);
+
+    if (pathname === "/data/catalog.json" || pathname.startsWith("/api/")) {
+      const headers = corsHeaders(req);
+      if (Object.keys(headers).length > 0) {
+        for (const [name, value] of Object.entries(headers)) {
+          res.setHeader(name, value);
+        }
+        if (req.method === "OPTIONS") {
+          res.setHeader(
+            "Access-Control-Allow-Methods",
+            "GET, POST, PUT, DELETE, OPTIONS"
+          );
+          res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+      }
+    }
 
     if (pathname === "/data/catalog.json" && req.method === "GET") {
       try {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ListPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { adminFetch } from "@/admin/api";
+import { ADMIN_ATTRIBUTES_PATH, adminAttributePath } from "@/api/endpoints.js";
 import { useAdminCatalog } from "@/admin/use-admin-catalog";
 import { normalizeTurkishSearch } from "@/data/catalog-query";
 import { toKebabSlug } from "@/utils/slugify";
@@ -104,15 +105,12 @@ export default function AdminAttributesPage() {
     };
     try {
       if (editingSlug) {
-        await adminFetch(
-          `/api/admin/attributes/${encodeURIComponent(editingSlug)}`,
-          {
-            method: "PUT",
-            body: payload,
-          }
-        );
+        await adminFetch(adminAttributePath(editingSlug), {
+          method: "PUT",
+          body: payload,
+        });
       } else {
-        await adminFetch("/api/admin/attributes", {
+        await adminFetch(ADMIN_ATTRIBUTES_PATH, {
           method: "POST",
           body: payload,
         });
@@ -128,10 +126,9 @@ export default function AdminAttributesPage() {
   async function deleteAttribute() {
     if (!pendingDelete) return;
     try {
-      await adminFetch(
-        `/api/admin/attributes/${encodeURIComponent(pendingDelete.slug)}`,
-        { method: "DELETE" }
-      );
+      await adminFetch(adminAttributePath(pendingDelete.slug), {
+        method: "DELETE",
+      });
       await invalidate();
     } catch (err) {
       setMessage(err.message);

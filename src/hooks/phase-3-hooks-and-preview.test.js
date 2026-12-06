@@ -534,7 +534,7 @@ describe("src/hooks/use-products.js", () => {
 
       const indexed = await options.queryFn();
       expect(fetchMock).toHaveBeenCalledWith(
-        `${import.meta.env.BASE_URL}data/catalog.json`,
+        "http://localhost:4173/data/catalog.json",
         { cache: "no-store" }
       );
       expect(indexed.productsBySlug).toBeInstanceOf(Map);

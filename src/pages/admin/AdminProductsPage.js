@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Copy, Layers, Pencil, Plus, Trash2 } from "lucide-react";
 import { adminFetch } from "@/admin/api";
+import { ADMIN_PRODUCTS_PATH, adminProductPath } from "@/api/endpoints.js";
 import { useAdminCatalog } from "@/admin/use-admin-catalog";
 import { normalizeTurkishSearch } from "@/data/catalog-query";
 import AdminConfirmDialog from "@/components/admin/AdminConfirmDialog";
@@ -52,7 +53,7 @@ export default function AdminProductsPage() {
     };
     delete copy.id;
     try {
-      const saved = await adminFetch("/api/admin/products", {
+      const saved = await adminFetch(ADMIN_PRODUCTS_PATH, {
         method: "POST",
         body: copy,
       });
@@ -67,7 +68,7 @@ export default function AdminProductsPage() {
   async function deleteProduct() {
     if (!pendingDelete) return;
     try {
-      await adminFetch(`/api/admin/products/${pendingDelete.id}`, {
+      await adminFetch(adminProductPath(pendingDelete.id), {
         method: "DELETE",
       });
       await invalidate();

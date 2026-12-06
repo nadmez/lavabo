@@ -215,7 +215,9 @@ describe("admin attributes modal", () => {
     await waitFor(() => {
       const puts = parsedCalls(fetchMock, "PUT", "/api/admin/attributes/");
       expect(puts).toHaveLength(1);
-      expect(puts[0].url).toBe("/api/admin/attributes/renk");
+      expect(puts[0].url).toBe(
+        "http://localhost:4173/api/admin/attributes/renk"
+      );
       expect(puts[0].body).toEqual({
         name: "Renk",
         slug: "renk",
@@ -273,7 +275,7 @@ describe("admin attributes modal", () => {
     await waitFor(() => {
       const posts = parsedCalls(fetchMock, "POST", "/api/admin/attributes");
       expect(posts).toHaveLength(1);
-      expect(posts[0].url).toBe("/api/admin/attributes");
+      expect(posts[0].url).toBe("http://localhost:4173/api/admin/attributes");
       expect(posts[0].body).toEqual({
         name: "Yeni Nitelik",
         slug: "yeni-nitelik",
@@ -313,7 +315,9 @@ describe("admin attributes modal", () => {
     await waitFor(() => {
       const dels = parsedCalls(fetchMock, "DELETE", "/api/admin/attributes");
       expect(dels).toHaveLength(1);
-      expect(dels[0].url).toBe("/api/admin/attributes/renk");
+      expect(dels[0].url).toBe(
+        "http://localhost:4173/api/admin/attributes/renk"
+      );
     });
     expect(confirmSpy).not.toHaveBeenCalled();
   });

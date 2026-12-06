@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { adminFetch } from "@/admin/api";
+import { ADMIN_CATEGORIES_PATH, adminCategoryPath } from "@/api/endpoints.js";
 import { useAdminCatalog } from "@/admin/use-admin-catalog";
 import { normalizeTurkishSearch } from "@/data/catalog-query";
 import { collectDescendantIds } from "@/data/catalog-validation";
@@ -113,12 +114,12 @@ export default function AdminCategoriesPage() {
     };
     try {
       if (form.id) {
-        await adminFetch(`/api/admin/categories/${form.id}`, {
+        await adminFetch(adminCategoryPath(form.id), {
           method: "PUT",
           body: payload,
         });
       } else {
-        await adminFetch("/api/admin/categories", {
+        await adminFetch(ADMIN_CATEGORIES_PATH, {
           method: "POST",
           body: payload,
         });
@@ -135,7 +136,7 @@ export default function AdminCategoriesPage() {
     if (!pendingDelete) return;
     const category = pendingDelete;
     try {
-      await adminFetch(`/api/admin/categories/${category.id}`, {
+      await adminFetch(adminCategoryPath(category.id), {
         method: "DELETE",
       });
       await invalidate();

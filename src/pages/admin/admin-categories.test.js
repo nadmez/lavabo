@@ -245,7 +245,7 @@ describe("admin categories modal", () => {
     await waitFor(() => {
       const posts = parsedCalls(fetchMock, "POST", "/api/admin/categories");
       expect(posts).toHaveLength(1);
-      expect(posts[0].url).toBe("/api/admin/categories");
+      expect(posts[0].url).toBe("http://localhost:4173/api/admin/categories");
       expect(posts[0].body).toEqual({
         name: "Deneme Kategori",
         slug: "deneme-kategori",
@@ -272,7 +272,7 @@ describe("admin categories modal", () => {
     await waitFor(() => {
       const puts = parsedCalls(fetchMock, "PUT", "/api/admin/categories/");
       expect(puts).toHaveLength(1);
-      expect(puts[0].url).toBe("/api/admin/categories/2");
+      expect(puts[0].url).toBe("http://localhost:4173/api/admin/categories/2");
       expect(puts[0].body).toEqual({
         name: "Klasik Seri",
         slug: "klasik-seri",
@@ -326,7 +326,7 @@ describe("admin categories modal", () => {
     await waitFor(() => {
       const dels = parsedCalls(fetchMock, "DELETE", "/api/admin/categories");
       expect(dels).toHaveLength(1);
-      expect(dels[0].url).toBe("/api/admin/categories/1");
+      expect(dels[0].url).toBe("http://localhost:4173/api/admin/categories/1");
     });
     expect(confirmSpy).not.toHaveBeenCalled();
   });

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { adminFetch } from "@/admin/api";
+import { ADMIN_LOGIN_PATH } from "@/api/endpoints.js";
 
 export default function AdminLoginPage({ onSuccess }) {
   const [password, setPassword] = useState("");
@@ -11,7 +12,7 @@ export default function AdminLoginPage({ onSuccess }) {
     setPending(true);
     setError("");
     try {
-      await adminFetch("/api/admin/login", {
+      await adminFetch(ADMIN_LOGIN_PATH, {
         method: "POST",
         body: { password },
       });

@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { adminFetch } from "@/admin/api";
+import { ADMIN_LOGOUT_PATH, ADMIN_SESSION_PATH } from "@/api/endpoints.js";
 import AdminLoginPage from "@/pages/admin/AdminLoginPage";
 
 const AdminAuthContext = createContext({
@@ -22,7 +23,7 @@ export default function AdminAuthGate({ children }) {
 
   useEffect(() => {
     let active = true;
-    adminFetch("/api/admin/session")
+    adminFetch(ADMIN_SESSION_PATH)
       .then((data) => {
         if (active) setStatus(data?.authenticated ? "in" : "out");
       })
@@ -35,7 +36,7 @@ export default function AdminAuthGate({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await adminFetch("/api/admin/logout", { method: "POST", body: {} });
+    await adminFetch(ADMIN_LOGOUT_PATH, { method: "POST", body: {} });
     setStatus("out");
   }, []);
   const authValue = useMemo(() => ({ logout }), [logout]);

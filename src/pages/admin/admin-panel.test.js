@@ -256,7 +256,7 @@ describe("admin dashboard", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        "/api/admin/reset",
+        "http://localhost:4173/api/admin/reset",
         expect.objectContaining({
           method: "POST",
           body: JSON.stringify({ mode: "sample" }),
@@ -283,7 +283,7 @@ describe("admin dashboard", () => {
     });
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        "/api/admin/catalog",
+        "http://localhost:4173/api/admin/catalog",
         expect.objectContaining({
           method: "PUT",
           body: JSON.stringify(imported),
@@ -358,7 +358,7 @@ describe("admin dashboard", () => {
     fireEvent.click(within(dialog2).getByRole("button", { name: "Sıfırla" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        "/api/admin/reset",
+        "http://localhost:4173/api/admin/reset",
         expect.objectContaining({
           method: "POST",
           body: JSON.stringify({ mode: "empty" }),

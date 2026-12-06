@@ -3,6 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { API_CATALOG_PATH, apiUrl } from "@/api/endpoints.js";
 import { indexCatalog, queryProducts } from "@/data/catalog-query";
 
 export function catalogQueryOptions() {
@@ -10,10 +11,9 @@ export function catalogQueryOptions() {
     queryKey: ["catalog"],
     staleTime: Infinity,
     queryFn: async () => {
-      const response = await fetch(
-        `${import.meta.env.BASE_URL}data/catalog.json`,
-        { cache: "no-store" }
-      );
+      const response = await fetch(apiUrl(API_CATALOG_PATH), {
+        cache: "no-store",
+      });
       if (!response.ok) {
         throw new Error(
           `Failed to fetch catalog.json: HTTP ${response.status} ${response.statusText || ""}`.trim()

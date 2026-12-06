@@ -345,7 +345,7 @@ describe("admin product editor page", () => {
     await waitFor(() => {
       const puts = parsedCalls(fetchMock, "PUT", "/api/admin/products/");
       expect(puts).toHaveLength(1);
-      expect(puts[0].url).toBe("/api/admin/products/102");
+      expect(puts[0].url).toBe("http://localhost:4173/api/admin/products/102");
       expect(puts[0].body.name).toBe("Minimalist Seri Ürün 02");
     });
     expect(
@@ -362,7 +362,10 @@ describe("admin product editor page", () => {
   it("creates with POST then navigates to the created product page where a second save PUTs", async () => {
     const catalog = createSampleCatalog();
     const fetchMock = mockCatalog(catalog, async (url, options, method) => {
-      if (method === "POST" && url === "/api/admin/products") {
+      if (
+        method === "POST" &&
+        url === "http://localhost:4173/api/admin/products"
+      ) {
         const body = JSON.parse(options.body);
         catalog.products = [
           ...catalog.products,
@@ -398,7 +401,7 @@ describe("admin product editor page", () => {
     await waitFor(() => {
       const puts = parsedCalls(fetchMock, "PUT", "/api/admin/products/");
       expect(puts).toHaveLength(1);
-      expect(puts[0].url).toBe("/api/admin/products/999");
+      expect(puts[0].url).toBe("http://localhost:4173/api/admin/products/999");
     });
     expect(parsedCalls(fetchMock, "POST", "/api/admin/products")).toHaveLength(
       1

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Download, Sparkles, Trash2, Upload } from "lucide-react";
 import { adminFetch } from "@/admin/api";
+import { ADMIN_CATALOG_PATH, ADMIN_RESET_PATH } from "@/api/endpoints.js";
 import { useAdminCatalog } from "@/admin/use-admin-catalog";
 import AdminConfirmDialog from "@/components/admin/AdminConfirmDialog";
 
@@ -56,7 +57,7 @@ export default function AdminDashboardPage() {
     try {
       const text = await file.text();
       const json = JSON.parse(text);
-      await adminFetch("/api/admin/catalog", { method: "PUT", body: json });
+      await adminFetch(ADMIN_CATALOG_PATH, { method: "PUT", body: json });
       setMessage("Katalog içe aktarıldı.");
     } catch (err) {
       setMessage(err.message || "İşlem başarısız.");
@@ -159,7 +160,7 @@ export default function AdminDashboardPage() {
           disabled={busy}
           onClick={() =>
             run(async () => {
-              await adminFetch("/api/admin/reset", {
+              await adminFetch(ADMIN_RESET_PATH, {
                 method: "POST",
                 body: { mode: "sample" },
               });
@@ -198,7 +199,7 @@ export default function AdminDashboardPage() {
         confirmLabel="Sıfırla"
         onConfirm={() =>
           run(async () => {
-            await adminFetch("/api/admin/reset", {
+            await adminFetch(ADMIN_RESET_PATH, {
               method: "POST",
               body: { mode: "empty" },
             });

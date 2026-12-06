@@ -136,6 +136,7 @@ describe("catalog server", () => {
   let fixtureServers;
   const originalPassword = process.env.ADMIN_PASSWORD;
   const originalSecret = process.env.ADMIN_SESSION_SECRET;
+  const originalCorsOrigin = process.env.CORS_ORIGIN;
 
   beforeEach(async () => {
     fixtureServers = [];
@@ -159,6 +160,11 @@ describe("catalog server", () => {
   afterEach(async () => {
     process.env.ADMIN_PASSWORD = originalPassword;
     process.env.ADMIN_SESSION_SECRET = originalSecret;
+    if (originalCorsOrigin === undefined) {
+      delete process.env.CORS_ORIGIN;
+    } else {
+      process.env.CORS_ORIGIN = originalCorsOrigin;
+    }
     for (const fixtureServer of fixtureServers) {
       await new Promise((resolve) => fixtureServer.close(() => resolve()));
     }
@@ -1025,5 +1031,203 @@ describe("catalog server", () => {
       expect(traversalRes.body).not.toBe(catalogContents);
       expect(traversalRes.body).not.toContain('"products"');
     }
+  });
+
+  describe("CORS", () => {
+    const allowlistedOrigin = "http://localhost:5173";
+
+    function restoreCorsOrigin() {
+      if (originalCorsOrigin === undefined) {
+        delete process.env.CORS_ORIGIN;
+      } else {
+        process.env.CORS_ORIGIN = originalCorsOrigin;
+      }
+    }
+
+    async function startCorsServer(corsOrigin) {
+      if (corsOrigin === undefined) {
+        delete process.env.CORS_ORIGIN;
+      } else {
+        process.env.CORS_ORIGIN = corsOrigin;
+      }
+      let corsServer;
+      try {
+        corsServer = await listen(
+          createCatalogMiddleware({
+            catalogPath,
+            assetsDir,
+            serveStatic: true,
+            distDir: directory,
+          })
+        );
+      } finally {
+        restoreCorsOrigin();
+      }
+      fixtureServers.push(corsServer);
+      return `http://127.0.0.1:${corsServer.address().port}`;
+    }
+
+    function expectCorsHeaders(response, origin) {
+      expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+      expect(response.headers.get("access-control-allow-origin")).not.toBe("*");
+      expect(response.headers.get("access-control-allow-credentials")).toBe(
+        "true"
+      );
+      expect(response.headers.get("vary")).toBe("Origin");
+      expect(response.headers.get("access-control-expose-headers")).toBe(
+        "X-Image-Filename"
+      );
+    }
+
+    function expectNoCorsHeaders(response) {
+      expect(response.headers.get("access-control-allow-origin")).toBeNull();
+      expect(
+        response.headers.get("access-control-allow-credentials")
+      ).toBeNull();
+      expect(response.headers.get("access-control-expose-headers")).toBeNull();
+      expect(response.headers.get("vary")).toBeNull();
+    }
+
+    function expectPreflightHeaders(response, origin) {
+      expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+      expect(response.headers.get("access-control-allow-credentials")).toBe(
+        "true"
+      );
+      expect(response.headers.get("vary")).toBe("Origin");
+      const methods = (
+        response.headers.get("access-control-allow-methods") || ""
+      )
+        .split(",")
+        .map((method) => method.trim());
+      expect(methods).toEqual(
+        expect.arrayContaining(["GET", "POST", "PUT", "DELETE", "OPTIONS"])
+      );
+      expect(
+        (
+          response.headers.get("access-control-allow-headers") || ""
+        ).toLowerCase()
+      ).toContain("content-type");
+    }
+
+    it("sets CORS headers for an allowlisted Origin on GET /data/catalog.json", async () => {
+      const corsBaseUrl = await startCorsServer(undefined);
+
+      const { response } = await request(corsBaseUrl, "/data/catalog.json", {
+        headers: { Origin: allowlistedOrigin },
+      });
+
+      expect(response.status).toBe(200);
+      expectCorsHeaders(response, allowlistedOrigin);
+    });
+
+    it("sets CORS headers on admin JSON success and 401 error responses", async () => {
+      const corsBaseUrl = await startCorsServer(undefined);
+
+      const session = await request(corsBaseUrl, "/api/admin/session", {
+        headers: { Origin: allowlistedOrigin },
+      });
+      expect(session.response.status).toBe(200);
+      expect(session.json).toEqual({ authenticated: false });
+      expectCorsHeaders(session.response, allowlistedOrigin);
+
+      const denied = await request(corsBaseUrl, "/api/admin/catalog", {
+        headers: { Origin: allowlistedOrigin },
+      });
+      expect(denied.response.status).toBe(401);
+      expect(denied.json).toEqual({ error: "Oturum açmanız gerekiyor." });
+      expectCorsHeaders(denied.response, allowlistedOrigin);
+    });
+
+    it("answers OPTIONS preflight with 204 and an empty body before auth for an unknown /api/ path", async () => {
+      const corsBaseUrl = await startCorsServer(undefined);
+
+      const response = await fetch(`${corsBaseUrl}/api/admin/unknown`, {
+        method: "OPTIONS",
+        headers: { Origin: allowlistedOrigin },
+      });
+
+      expect(response.status).toBe(204);
+      expect(await response.text()).toBe("");
+      expectPreflightHeaders(response, allowlistedOrigin);
+    });
+
+    it("answers OPTIONS preflight with 204 and an empty body for /data/catalog.json", async () => {
+      const corsBaseUrl = await startCorsServer(undefined);
+
+      const response = await fetch(`${corsBaseUrl}/data/catalog.json`, {
+        method: "OPTIONS",
+        headers: { Origin: allowlistedOrigin },
+      });
+
+      expect(response.status).toBe(204);
+      expect(await response.text()).toBe("");
+      expectPreflightHeaders(response, allowlistedOrigin);
+    });
+
+    it("does not reflect a foreign origin and does not short-circuit its OPTIONS request", async () => {
+      const corsBaseUrl = await startCorsServer(undefined);
+      const foreignOrigin = "https://evil.example.com";
+
+      const catalog = await request(corsBaseUrl, "/data/catalog.json", {
+        headers: { Origin: foreignOrigin },
+      });
+      expect(catalog.response.status).toBe(200);
+      expectNoCorsHeaders(catalog.response);
+
+      const preflight = await fetch(`${corsBaseUrl}/api/admin/catalog`, {
+        method: "OPTIONS",
+        headers: { Origin: foreignOrigin },
+      });
+      expect(preflight.status).not.toBe(204);
+      expect(preflight.status).toBe(401);
+      await preflight.text();
+      expectNoCorsHeaders(preflight);
+    });
+
+    it("leaves responses without an Origin header unchanged", async () => {
+      const corsBaseUrl = await startCorsServer(undefined);
+
+      const { response } = await request(corsBaseUrl, "/data/catalog.json");
+
+      expect(response.status).toBe(200);
+      expectNoCorsHeaders(response);
+      expect(
+        [...response.headers.keys()].filter((name) =>
+          name.startsWith("access-control-")
+        )
+      ).toEqual([]);
+    });
+
+    it("reflects the second entry when CORS_ORIGIN lists multiple origins", async () => {
+      const corsBaseUrl = await startCorsServer(
+        " http://localhost:5173 , https://shop.example.com ,"
+      );
+
+      const { response } = await request(corsBaseUrl, "/data/catalog.json", {
+        headers: { Origin: "https://shop.example.com" },
+      });
+
+      expect(response.status).toBe(200);
+      expectCorsHeaders(response, "https://shop.example.com");
+      expect(response.headers.get("access-control-allow-origin")).not.toBe(
+        allowlistedOrigin
+      );
+    });
+
+    it("uses a single CORS_ORIGIN value instead of the default origin", async () => {
+      const corsBaseUrl = await startCorsServer("https://shop.example.com");
+
+      const allowed = await request(corsBaseUrl, "/data/catalog.json", {
+        headers: { Origin: "https://shop.example.com" },
+      });
+      expect(allowed.response.status).toBe(200);
+      expectCorsHeaders(allowed.response, "https://shop.example.com");
+
+      const defaultOrigin = await request(corsBaseUrl, "/data/catalog.json", {
+        headers: { Origin: allowlistedOrigin },
+      });
+      expect(defaultOrigin.response.status).toBe(200);
+      expectNoCorsHeaders(defaultOrigin.response);
+    });
   });
 });

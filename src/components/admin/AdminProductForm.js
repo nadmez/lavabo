@@ -16,6 +16,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { adminFetch } from "@/admin/api";
+import {
+  ADMIN_PRODUCTS_PATH,
+  adminAttributePath,
+  adminProductPath,
+} from "@/api/endpoints.js";
 import AdminImageModal from "@/components/admin/AdminImageModal";
 import CategoryCheckboxList from "@/components/admin/CategoryCheckboxList";
 import { generateVariantRows } from "@/admin/variants";
@@ -245,29 +250,26 @@ export default function AdminProductForm({
     if (!attribute || !form.newTermName.trim()) return;
     const termSlug = toKebabSlug(form.newTermName);
     try {
-      await adminFetch(
-        `/api/admin/attributes/${encodeURIComponent(attribute.slug)}`,
-        {
-          method: "PUT",
-          body: {
-            name: attribute.name,
-            slug: attribute.slug,
-            terms: [
-              ...attribute.terms.map((term) => ({
-                name: term.name,
-                slug: term.slug,
-                previousSlug: term.slug,
-                ...(term.swatch ? { swatch: term.swatch } : {}),
-              })),
-              {
-                name: form.newTermName,
-                slug: termSlug,
-                ...(form.newTermSwatch ? { swatch: form.newTermSwatch } : {}),
-              },
-            ],
-          },
-        }
-      );
+      await adminFetch(adminAttributePath(attribute.slug), {
+        method: "PUT",
+        body: {
+          name: attribute.name,
+          slug: attribute.slug,
+          terms: [
+            ...attribute.terms.map((term) => ({
+              name: term.name,
+              slug: term.slug,
+              previousSlug: term.slug,
+              ...(term.swatch ? { swatch: term.swatch } : {}),
+            })),
+            {
+              name: form.newTermName,
+              slug: termSlug,
+              ...(form.newTermSwatch ? { swatch: form.newTermSwatch } : {}),
+            },
+          ],
+        },
+      });
       await invalidate();
       toggleTerm(attribute.slug, termSlug);
       patch({ newTermName: "", newTermSwatch: "" });
@@ -281,11 +283,11 @@ export default function AdminProductForm({
     const payload = productPayloadFromForm(form);
     try {
       const saved = isNew
-        ? await adminFetch("/api/admin/products", {
+        ? await adminFetch(ADMIN_PRODUCTS_PATH, {
             method: "POST",
             body: payload,
           })
-        : await adminFetch(`/api/admin/products/${currentId}`, {
+        : await adminFetch(adminProductPath(currentId), {
             method: "PUT",
             body: payload,
           });

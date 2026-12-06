@@ -105,14 +105,15 @@ describe("site settings page", () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        "/api/admin/site-settings",
+        "http://localhost:4173/api/admin/site-settings",
         expect.objectContaining({ method: "PUT" })
       );
     });
     const body = JSON.parse(
       fetchMock.mock.calls.find(
         ([url, opts]) =>
-          String(url) === "/api/admin/site-settings" && opts?.method === "PUT"
+          String(url) === "http://localhost:4173/api/admin/site-settings" &&
+          opts?.method === "PUT"
       )[1].body
     );
     expect(body.siteName).toBe("Yeni Katalog");
@@ -166,7 +167,8 @@ describe("menu categories page", () => {
       const body = JSON.parse(
         fetchMock.mock.calls.find(
           ([url, opts]) =>
-            String(url) === "/api/admin/site-settings" && opts?.method === "PUT"
+            String(url) === "http://localhost:4173/api/admin/site-settings" &&
+            opts?.method === "PUT"
         )[1].body
       );
       expect(body.navCategoryIds).toEqual([5, 6]);
@@ -213,7 +215,8 @@ describe("showcase page", () => {
       const body = JSON.parse(
         fetchMock.mock.calls.find(
           ([url, opts]) =>
-            String(url) === "/api/admin/site-settings" && opts?.method === "PUT"
+            String(url) === "http://localhost:4173/api/admin/site-settings" &&
+            opts?.method === "PUT"
         )[1].body
       );
       expect(body.showcaseSections[0].title).toBe("Yeni Vitrin");

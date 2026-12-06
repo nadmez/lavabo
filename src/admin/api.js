@@ -1,3 +1,5 @@
+import { ADMIN_IMAGE_FROM_URL_PATH, apiUrl } from "@/api/endpoints.js";
+
 async function readResponseData(response) {
   const text = await response.text();
   if (!text) return null;
@@ -20,7 +22,7 @@ export async function adminFetch(path, options = {}) {
     typeof FormData !== "undefined" && options.body instanceof FormData;
   const hasObjectBody =
     options.body && typeof options.body === "object" && !isFormData;
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     method: options.method || (hasObjectBody ? "POST" : "GET"),
     credentials: "include",
     headers: {
@@ -56,7 +58,7 @@ export function normalizeImageMime(rawMime, fallbackPath = "") {
 }
 
 export async function adminFetchImageFromUrl(url) {
-  const response = await fetch("/api/admin/image-from-url", {
+  const response = await fetch(apiUrl(ADMIN_IMAGE_FROM_URL_PATH), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },

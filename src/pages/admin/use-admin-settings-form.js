@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { adminFetch } from "@/admin/api";
+import { ADMIN_SITE_SETTINGS_PATH } from "@/api/endpoints.js";
 import { useAdminCatalog } from "@/admin/use-admin-catalog";
 import { ALLOWED_CURRENCIES } from "@/data/catalog-validation";
 import { HOME_SHOWCASE_SECTIONS } from "@/data/home-sections";
@@ -84,7 +85,7 @@ export function useAdminSettingsForm() {
   async function save(event) {
     event.preventDefault();
     try {
-      await adminFetch("/api/admin/site-settings", {
+      await adminFetch(ADMIN_SITE_SETTINGS_PATH, {
         method: "PUT",
         body: form,
       });

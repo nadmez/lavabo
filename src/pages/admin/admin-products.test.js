@@ -226,7 +226,10 @@ describe("admin products page", () => {
   it("duplicates with kopya/-kopya/-KOPYA payload and navigates to the created product page", async () => {
     const catalog = createSampleCatalog();
     const fetchMock = mockCatalog(catalog, async (url, options, method) => {
-      if (method === "POST" && url === "/api/admin/products") {
+      if (
+        method === "POST" &&
+        url === "http://localhost:4173/api/admin/products"
+      ) {
         const body = JSON.parse(options.body);
         catalog.products = [...catalog.products, { ...body, id: 999 }];
         return ok(catalog);
@@ -305,7 +308,7 @@ describe("admin products page", () => {
     await waitFor(() => {
       const dels = parsedCalls(fetchMock, "DELETE", "/api/admin/products");
       expect(dels).toHaveLength(1);
-      expect(dels[0].url).toBe("/api/admin/products/101");
+      expect(dels[0].url).toBe("http://localhost:4173/api/admin/products/101");
     });
     expect(confirmSpy).not.toHaveBeenCalled();
   });

@@ -6,6 +6,7 @@ import {
   adminFetchImageFromUrl,
   fetchLocalAssetFile,
 } from "@/admin/api";
+import { ADMIN_UPLOAD_PATH } from "@/api/endpoints.js";
 import {
   MAX_CROP_ZOOM,
   clamp,
@@ -563,7 +564,7 @@ export default function AdminImageModal({
       formData.append("file", uploadFile);
       formData.append("productSlug", productSlug);
 
-      const result = await adminFetch("/api/admin/upload", {
+      const result = await adminFetch(ADMIN_UPLOAD_PATH, {
         method: "POST",
         body: formData,
       });
